@@ -7,11 +7,14 @@ class NPCRustBridge {
         _ host: String,
         _ tcpPort: Int32,
         _ udpPort: Int32,
-        _ key: String
+        _ key: String,
+        _ deviceName: String
     ){
         host.withCString{host in
             key.withCString{key in
-                npc_open(host, tcpPort, udpPort, key)
+                deviceName.withCString{deviceName in
+                    npc_open(host, tcpPort, udpPort, key, deviceName)
+                }
             }
         }
     }

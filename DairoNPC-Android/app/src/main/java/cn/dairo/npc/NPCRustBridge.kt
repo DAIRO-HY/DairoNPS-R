@@ -16,7 +16,8 @@ object NPCRustBridge {
         host: String,
         tcpPort: Int,
         udpPort: Int,
-        key: String
+        key: String,
+        deviceName: String
     )
 
     /**

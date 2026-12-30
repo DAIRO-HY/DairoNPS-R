@@ -63,7 +63,8 @@ async fn generate_dao() {
     println!("cargo:rustc-env=DAIRO_NPS_DEV_DATA_DIR={}", data_dir);
 
     // 字段名 -> Rust类型 的覆盖规则(本项目自定义的字段命名约定)
-    let type_overrides = HashMap::from([]);
+    //last_login_date是毫秒时间戳(INTEGER),参数超过4个自动生成参数结构体时,生成器会按"以date结尾"推断成NaiveDateTime,这里强制指定为i64
+    let type_overrides = HashMap::from([("last_login_date".to_string(), "i64".to_string())]);
 
     // 生成 DAO 相关的代码块
     sqlx_dsl_dao::generate(lib_db::get(), "./assets/dsl", &type_overrides).await;

@@ -10,3 +10,4 @@ tokio = { version = "1", features = ["full", "rt-multi-thread"] }
 
 #用来解析启动参数
 clap = { version = "4", features = ["derive", "env"] }
+gethostname = "1.1.0"

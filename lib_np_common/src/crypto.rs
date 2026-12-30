@@ -36,6 +36,9 @@ pub const KEY_ID_LEN: usize = 16;
 /// HMAC长度
 pub const TAG_LEN: usize = 32;
 
+/// 客户端实例ID长度
+pub const INSTANCE_ID_LEN: usize = 16;
+
 /// 会话主密钥长度
 pub const MASTER_LEN: usize = 32;
 
@@ -43,6 +46,7 @@ pub type Nonce = [u8; NONCE_LEN];
 pub type KeyId = [u8; KEY_ID_LEN];
 pub type Tag = [u8; TAG_LEN];
 pub type Master = [u8; MASTER_LEN];
+pub type InstanceId = [u8; INSTANCE_ID_LEN];
 
 /// 生成一个随机数
 pub fn random_nonce() -> Nonce {

@@ -10,6 +10,7 @@ use rand::distr::{Alphanumeric, SampleString};
 use std::collections::HashSet;
 use validator::Validate;
 use crate::nps::nps_client::nps_session;
+use crate::web::apple_device;
 
 /// 客户端列表
 #[GET("/api/client/list")]
@@ -31,6 +32,7 @@ pub async fn list() -> Vec<model::ClitentList> {
             key: it.key,
             ip: it.ip.unwrap_or("未连接".to_string()),
             client_version: it.client_version.unwrap_or("未连接".to_string()),
+            device: it.device.map_or("未连接".to_string(), |it| apple_device::display_name(&it)),
             is_enabled: it.is_enabled,
             in_len: it.in_len.data_size(),
             out_len: it.out_len.data_size(),
@@ -54,6 +56,7 @@ pub async fn detail(id: i64) -> Result<model::ClientDetail, BizError> {
             client_version: client.client_version,
             key: client.key,
             ip: client.ip,
+            device: client.device.map(|it| apple_device::display_name(&it)),
             in_len: client.in_len.data_size(),
             out_len: client.out_len.data_size(),
             online_state: if nps::CLIENT_LIVE_MAP.lock().await.contains_key(&client.id) {
@@ -205,6 +208,9 @@ pub mod model {
         pub key: String,
         pub ip: String,
         pub client_version: String,
+
+        // 最后一次连接的设备
+        pub device: String,
         pub is_enabled: bool,
         pub in_len: String,
         pub out_len: String,
@@ -232,6 +238,9 @@ pub mod model {
 
         // ip地址
         pub ip: Option<String>,
+
+        // 最后一次连接的设备
+        pub device: Option<String>,
 
         // 入网流量
         pub in_len: String,

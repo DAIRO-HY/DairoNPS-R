@@ -112,7 +112,8 @@ class HomeViewModel: ObservableObject {
             npcSetting.host,
             Int32(npcSetting.tcpPort)!,
             Int32(npcSetting.udpPort)!,
-            npcSetting.key
+            npcSetting.key,
+            DeviceInfo.description
         )
     }
 }

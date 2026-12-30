@@ -27,8 +27,9 @@ typedef struct RustNpcStatus {
 
 /**
  * 打开NPC服务
+ * device_name: 设备信息,显示在服务端后台的客户端列表中,例如 iPhone16,1 / iOS 18.2
  */
-void npc_open(const char *host, int32_t tcp_port, int32_t udp_port, const char *key);
+void npc_open(const char *host, int32_t tcp_port, int32_t udp_port, const char *key, const char *device_name);
 
 /**
  * 关闭NPC服务

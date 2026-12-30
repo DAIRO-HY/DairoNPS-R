@@ -19,8 +19,9 @@ update client set is_enabled = :is_enabled where id = :id;
 -- @param id:i64
 -- @param ip:String
 -- @param client_version:String
+-- @param device:String
 -- @param last_login_date:i64
-update client set ip = :ip, client_version = :client_version, last_login_date = :last_login_date where id = :id;
+update client set ip = :ip, client_version = :client_version, device = :device, last_login_date = :last_login_date where id = :id;
 
 -- ------------------------------
 

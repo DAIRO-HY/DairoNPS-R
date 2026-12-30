@@ -117,6 +117,7 @@ docker compose up -d
 | `-t, --tcp-port`   | `DAIRO_NPC_TCP_PORT`  | `1881`       | 服务端 TCP 端口           |
 | `-u, --udp-port`   | `DAIRO_NPC_UDP_PORT`  | `1882`       | 服务端 UDP 端口           |
 | `-k, --key`        | `DAIRO_NPC_KEY`       | 无（必填）    | 在管理后台添加客户端时设置的秘钥 |
+| `--device-name`    | `DAIRO_NPC_DEVICE_NAME` | 自动获取（主机名 / 系统 架构） | 显示在管理后台客户端列表中的设备名称，Docker 中运行时建议手动指定 |
 
 **Docker Compose**
 
@@ -131,6 +132,7 @@ services:
       DAIRO_NPC_TCP_PORT: 1881
       DAIRO_NPC_UDP_PORT: 1882
       DAIRO_NPC_KEY: 你的客户端秘钥
+      DAIRO_NPC_DEVICE_NAME: 家里的NAS
 ```
 
 **iOS / Android App**

@@ -58,3 +58,8 @@ pub const UNKNOW_KEY: u8 = 11;
  * 该key被禁用
  */
 pub const DISABLED_KEY: u8 = 12;
+
+/**
+ * 该key正在被其他客户端使用
+ */
+pub const KEY_IN_USE: u8 = 13;

@@ -13,6 +13,7 @@ pub extern "system" fn Java_cn_dairo_npc_NPCRustBridge_open<'local>(
     tcp_port: jint,
     udp_port: jint,
     key: JString<'local>,
+    device_name: JString<'local>,
 ) {
     unowned_env
         .with_env(|_| -> jni::errors::Result<_> {
@@ -21,11 +22,13 @@ pub extern "system" fn Java_cn_dairo_npc_NPCRustBridge_open<'local>(
             let tcp_port = tcp_port as u16;
             let udp_port = udp_port as u16;
             let key = key.to_string();
+            let device_name = device_name.to_string();
             lib_npc::start_in_thread(Argument {
                 host,
                 tcp_port,
                 udp_port,
                 key,
+                device_name: Some(device_name),
             });
             Ok(())
         })

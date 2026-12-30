@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 use tokio::sync::mpsc::Sender;
 use tokio::sync::{Mutex, Notify};
-use lib_np_common::crypto::Master;
+use lib_np_common::crypto::{InstanceId, Master};
 use lib_np_common::data_io_len::{AtomicDataIOLen, DataIOLen};
 
 /// 客户端连接池
@@ -70,6 +70,9 @@ pub struct ClientLive {
 
     /// 会话编号,每次登录都不一样
     pub session_id: u64,
+
+    /// 客户端实例ID,用来区分是同一个客户端重连,还是其他客户端使用了同一个秘钥
+    pub instance_id: InstanceId,
 }
 
 /// TCP桥接通信信息

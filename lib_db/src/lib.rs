@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 struct Assets;
 
 // VERSION 数据库版本号
-const VERSION: i32 = 2;
+const VERSION: i32 = 3;
 
 /// 数据库文件名
 const DB_FILE_NAME: &str = "dairo-nps.sqlite";
@@ -106,12 +106,70 @@ async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
         }
     }
 
+    if version >= 1 && version < 3 {
+        //3.0.0开始客户端登录时会上报设备信息,客户端表新增device字段
+        rebuild_table(&mut ctx, "client", "client.sql").await?;
+    }
+
     //设置数据库版本号(版本号没变时不写库,否则build.rs监听的数据库文件每次都会变,导致每次编译都重跑build.rs)
     if version != VERSION as i64 {
         sqlx::query(&(format!("PRAGMA USER_VERSION = {}", VERSION)))
             .execute(&mut ctx)
             .await?;
     }
+    Ok(())
+}
+
+/// 按DDL文件重建表,用来给表添加字段,已有数据会保留
+/// 不使用 alter table add column 的原因: 它会把新字段追加在建表语句最后一行(例如", device VARCHAR(64))"),
+/// 而sqlx-dsl-dao是逐行解析建表语句的,识别不了这个字段,生成的Entity会缺少该字段
+/// 注意: 必须在只有一条连接的连接池上执行,否则BEGIN和COMMIT可能不在同一条连接上
+async fn rebuild_table(ctx: &mut DbContext, table: &str, ddl_file: &str) -> Result<(), Box<dyn Error>> {
+    sqlx::query("begin").execute(&mut *ctx).await?;
+    let result = rebuild_table_in_tx(ctx, table, ddl_file).await;
+    let end = if result.is_ok() { "commit" } else { "rollback" };
+    sqlx::query(end).execute(&mut *ctx).await?;
+    result
+}
+
+async fn rebuild_table_in_tx(ctx: &mut DbContext, table: &str, ddl_file: &str) -> Result<(), Box<dyn Error>> {
+    let old_table = format!("{}_old", table);
+    sqlx::query(&format!("alter table {} rename to {}", table, old_table))
+        .execute(&mut *ctx)
+        .await?;
+
+    //按DDL创建新表
+    execute_sql_file(ctx, ddl_file).await?;
+
+    //复制新旧表都有的字段
+    let columns: Vec<String> = sqlx::query_scalar(
+        "select name from pragma_table_info(?) where name in (select name from pragma_table_info(?))",
+    )
+    .bind(table)
+    .bind(&old_table)
+    .fetch_all(&mut *ctx)
+    .await?;
+    let columns = columns.join(", ");
+    sqlx::query(&format!(
+        "insert into {} ({}) select {} from {}",
+        table, columns, columns, old_table
+    ))
+    .execute(&mut *ctx)
+    .await?;
+
+    //保留自增序号,防止删除过的ID被重新使用
+    sqlx::query("delete from sqlite_sequence where name = ?")
+        .bind(table)
+        .execute(&mut *ctx)
+        .await?;
+    sqlx::query("update sqlite_sequence set name = ? where name = ?")
+        .bind(table)
+        .bind(&old_table)
+        .execute(&mut *ctx)
+        .await?;
+    sqlx::query(&format!("drop table {}", old_table))
+        .execute(&mut *ctx)
+        .await?;
     Ok(())
 }
 

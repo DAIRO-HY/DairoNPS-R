@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import cn.dairo.npc.DeviceInfo
 import cn.dairo.npc.NPCRustBridge
 import cn.dairo.npc.ThisApplication
 import cn.dairo.npc.bean.NpcStatus
@@ -140,7 +141,8 @@ class HomeViewModel(private val application: Application) : AndroidViewModel(app
             npcSetting.host,
             npcSetting.tcpPort.toInt(),
             npcSetting.udpPort.toInt(),
-            npcSetting.key
+            npcSetting.key,
+            DeviceInfo.description()
         )
     }
 }

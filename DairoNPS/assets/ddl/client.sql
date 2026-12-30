@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS client -- 客户端表
     name            VARCHAR(32)                       NOT NULL,
     key             VARCHAR(32)                       NOT NULL UNIQUE,                                 -- 客户端验证秘钥
     client_version  VARCHAR(10),                                                                       -- 客户端版本
+    device          VARCHAR(64),                                                                       -- 最后一次连接的设备信息
     ip              VARCHAR(128),                                                                      -- 客户端ip地址
     in_len          INTEGER                           NOT NULL DEFAULT 0,                              -- 入网流量
     out_len         INTEGER                           NOT NULL DEFAULT 0,                              -- 出网流量

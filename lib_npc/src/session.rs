@@ -210,12 +210,32 @@ async fn start(args: Argument, mut nps_tcp: TcpStream) -> Result<(), NpcError> {
     let mut reader = CipherReader::new(reader, cipher.s2c);
     let mut writer = CipherWriter::new(writer, cipher.c2s);
 
-    //发送客户端版本号
+    //发送客户端版本号、实例ID及设备信息
     let version = application::VERSION.as_bytes();
-    let mut data = Vec::with_capacity(1 + version.len());
+    let device = args.device_info();
+    let device = device.as_bytes();
+    let mut data = Vec::with_capacity(1 + version.len() + crypto::INSTANCE_ID_LEN + 1 + device.len());
     data.push(version.len() as u8);
     data.extend_from_slice(version);
+    data.extend_from_slice(&*application::INSTANCE_ID);
+    data.push(device.len() as u8);
+    data.extend_from_slice(device);
     writer.write_all(&data).await?;
+
+    let flag = reader.read_u8().await?;
+    match flag {
+        head_flag::KEY_IN_USE => {
+            //先登录的客户端优先,这里不能挤掉对方,等对方离线之后,心跳检测会自动重新连接
+            println!("-->该秘钥正在被其他客户端使用:{}", args.masked_key());
+            *application::NPC_CONNECT_MSG.lock().unwrap() =
+                "该秘钥正在被其他客户端使用,等待对方离线后自动连接".to_string();
+            return Ok(());
+        }
+        head_flag::CONNECT_SUCCESS => {}
+        _ => {
+            return Err(NpcError::UnknowFlagError(flag));
+        }
+    }
 
     //获取客户端ID
     let client_id = reader.read_i64().await?;

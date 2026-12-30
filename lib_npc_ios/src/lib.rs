@@ -45,11 +45,13 @@ pub extern "C" fn npc_open(
     tcp_port: i32,
     udp_port: i32,
     key_p: *const c_char,
+    device_name_p: *const c_char,
 ) {
-    let (host, key) = unsafe {
+    let (host, key, device_name) = unsafe {
         (
             CStr::from_ptr(host_p).to_string_lossy().into_owned(),
             CStr::from_ptr(key_p).to_string_lossy().into_owned(),
+            CStr::from_ptr(device_name_p).to_string_lossy().into_owned(),
         )
     };
     let args = Argument {
@@ -57,6 +59,7 @@ pub extern "C" fn npc_open(
         tcp_port: tcp_port as u16,
         udp_port: udp_port as u16,
         key,
+        device_name: Some(device_name),
     };
     lib_npc::start_in_thread(args);
 }

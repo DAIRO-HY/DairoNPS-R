@@ -7,7 +7,7 @@ use crate::nps::nps_pool::tcp_pool;
 use crate::nps::nps_timer;
 use crate::nps_error::NpsError;
 use lib_np_common::crypto::{self, CipherReader, CipherWriter};
-use lib_np_common::{head_flag, time_util};
+use lib_np_common::head_flag;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -145,22 +145,51 @@ async fn validate_session(mut tcp_stream: TcpStream, addr: SocketAddr) -> Result
     let mut reader = CipherReader::new(reader, cipher.c2s);
     let writer = CipherWriter::new(writer, cipher.s2c);
 
-    //得到客户端版本号
-    let client_version = timeout(HANDSHAKE_TIMEOUT, async {
+    //得到客户端版本号、实例ID及设备信息
+    let (client_version, instance_id, device) = timeout(HANDSHAKE_TIMEOUT, async {
         let len = reader.read_u8().await?;
-        let mut data = vec![0u8; len as usize];
-        reader.read_exact(&mut data).await?;
-        Ok::<_, std::io::Error>(data)
+        let mut version = vec![0u8; len as usize];
+        reader.read_exact(&mut version).await?;
+        let mut instance_id = [0u8; crypto::INSTANCE_ID_LEN];
+        reader.read_exact(&mut instance_id).await?;
+        let len = reader.read_u8().await?;
+        let mut device = vec![0u8; len as usize];
+        reader.read_exact(&mut device).await?;
+        Ok::<_, std::io::Error>((version, instance_id, device))
     })
     .await??;
-    let client_version = String::from_utf8_lossy(&client_version).into_owned();
-    let _ = client_dao::set_connection_info(
-        &mut lib_db::get_context(),
-        client.id,
-        addr.ip().to_string(),
-        client_version,
-        time_util::current_millis() as i64,
-    )
-    .await;
-    nps_session::hold_on(client, master, reader, writer).await
+    let login = nps_session::LoginInfo {
+        ip: addr.ip().to_string(),
+        version: sanitize(&client_version, 10),
+        device: sanitize(&device, 64),
+        instance_id,
+    };
+    nps_session::hold_on(client, master, login, reader, writer).await
+}
+
+/// 过滤客户端上报的文字信息(版本号、设备信息)
+/// 这些信息会直接显示在后台页面上,必须去掉HTML特殊字符及控制字符,防止注入脚本
+/// - max_chars 最多保留的字符数
+fn sanitize(data: &[u8], max_chars: usize) -> String {
+    String::from_utf8_lossy(data)
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>' | '&' | '"' | '\'' | '`'))
+        .take(max_chars)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize;
+
+    #[test]
+    fn sanitize_client_text() {
+        assert_eq!(sanitize("iPhone16,1 / iOS 18.2".as_bytes(), 64), "iPhone16,1 / iOS 18.2");
+        assert_eq!(sanitize("<img src=x onerror=alert(1)>".as_bytes(), 64), "img src=x onerror=alert(1)");
+        assert_eq!(sanitize("a\nb\u{0}c'\"`&".as_bytes(), 64), "abc");
+        assert_eq!(sanitize("家里的NAS".as_bytes(), 3), "家里的");
+        assert_eq!(sanitize(&[0xff, b'a'], 64), "\u{fffd}a");
+    }
 }
