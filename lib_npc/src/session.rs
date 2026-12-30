@@ -106,6 +106,8 @@ async fn create_connection(args: Argument) {
             return;
         }
     };
+    //关闭Nagle算法,小数据包立即发送,否则交互频繁的应用(SSH、数据库等)可能被延迟确认卡住几十毫秒
+    let _ = nps_tcp.set_nodelay(true);
 
     //必须在spawn之前标记为运行中,否则spawn的任务还没开始执行时,shutdown_npc会认为没有会话在运行
     *application::IS_NPC_RUNNING.lock().unwrap() = true;

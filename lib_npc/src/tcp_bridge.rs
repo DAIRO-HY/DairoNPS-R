@@ -63,6 +63,8 @@ async fn start(mut param: TCPBridgeParam) -> Result<(), NpcError> {
             return Err(NpcError::IoError(e));
         }
     };
+    //关闭Nagle算法,小数据包立即发送,否则交互频繁的应用(SSH、数据库等)可能被延迟确认卡住几十毫秒
+    let _ = target_tcp.set_nodelay(true);
     let (nps_reader, nps_writer) = tokio::io::split(param.nps_tcp);
     let (target_reader, target_writer) = tokio::io::split(target_tcp);
     let DuplexCipher { s2c, c2s } = param.cipher;

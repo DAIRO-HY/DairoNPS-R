@@ -69,6 +69,9 @@ async fn start(args: Argument, session: Session) -> Result<(), NpcError> {
     //与目标端口建立连接
     let mut nps_tcp = TcpStream::connect(format!("{}:{}", args.host, args.tcp_port)).await?;
 
+    //关闭Nagle算法,小数据包立即发送,否则交互频繁的应用(SSH、数据库等)可能被延迟确认卡住几十毫秒
+    let _ = nps_tcp.set_nodelay(true);
+
     //发送头部标记及客户端id
     let mut hello = Vec::with_capacity(1 + 8);
     hello.push(head_flag::REQUEST_TCP_POOL);

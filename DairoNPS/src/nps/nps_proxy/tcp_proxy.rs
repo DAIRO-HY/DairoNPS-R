@@ -96,6 +96,9 @@ async fn start(
     loop {
         let (mut proxy_tcp, addr) = tcp_listener.accept().await?;
 
+        //关闭Nagle算法,小数据包立即发送,否则交互频繁的应用(SSH、数据库等)可能被延迟确认卡住几十毫秒
+        let _ = proxy_tcp.set_nodelay(true);
+
         //从连接池里取出一个连接
         let Some(client_pool) = tcp_pool::get_and_add_pool(channel.client_id).await else {
             continue;

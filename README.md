@@ -62,7 +62,7 @@ chmod +x DairoNPS
 services:
   dairo-nps:
     restart: always
-    image: dairopapa/dairo-nps:2.0.1
+    image: dairopapa/dairo-nps:3.0.0
     # 建议使用host模式,性能更好,隧道端口也不用一个个映射
     network_mode: host
     environment:
@@ -125,7 +125,7 @@ docker compose up -d
 services:
   dairo-npc:
     restart: always
-    image: dairopapa/dairo-npc:2.0.1
+    image: dairopapa/dairo-npc:3.0.0
     network_mode: host
     environment:
       DAIRO_NPC_HOST: www.example.com

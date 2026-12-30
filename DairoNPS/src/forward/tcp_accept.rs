@@ -95,6 +95,9 @@ async fn start(
     forward_dao::clear_error(&mut lib_db::get_context(), forward.id).await?;
     loop {
         let (proxy_tcp, addr) = tcp_listener.accept().await?;
+
+        //关闭Nagle算法,小数据包立即发送,否则交互频繁的应用(SSH、数据库等)可能被延迟确认卡住几十毫秒
+        let _ = proxy_tcp.set_nodelay(true);
         tcp_bridge::ready(tcp_bridge::TcpBridgeParam {
             ip: addr.ip().to_string(),
             forward_id: forward.id,

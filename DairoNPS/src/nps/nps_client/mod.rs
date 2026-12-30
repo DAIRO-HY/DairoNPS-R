@@ -47,6 +47,9 @@ async fn start() -> Result<(), NpsError> {
     let listener = TcpListener::bind(format!("0.0.0.0:{}",application::ARGS.tcp_port)).await?;
     loop {
         let (tcp_stream, addr) = listener.accept().await?;
+
+        //关闭Nagle算法,小数据包立即发送,否则交互频繁的应用(SSH、数据库等)可能被延迟确认卡住几十毫秒
+        let _ = tcp_stream.set_nodelay(true);
         
         // println!("接收到客户端连接请求,端口:{}监听成功。", 1781);
         tokio::spawn(async move {
