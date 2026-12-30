@@ -4,7 +4,7 @@ use std::string::ToString;
 use std::sync::LazyLock;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, AtomicU16, AtomicU64};
-use tokio::sync::{Notify, RwLock};
+use tokio::sync::Notify;
 
 /// 程序版本
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -38,9 +38,6 @@ pub static POOL_COUNT: AtomicU16 = AtomicU16::new(0);
 
 /// 客户端ID
 pub static CLIENT_ID: AtomicI64 = AtomicI64::new(0);
-
-/// 客户端端加密秘钥
-pub static SECURITY_KEY: RwLock<[u8; 256]> = RwLock::const_new([0u8; 256]);
 
 /// NPC运行状态信息
 pub static NPC_CONNECT_MSG: LazyLock<Mutex<String>> =

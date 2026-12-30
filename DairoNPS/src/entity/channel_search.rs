@@ -27,9 +27,6 @@ struct ChannelSearchDto {
 	//启用状态 1:开启  0:停止
 	EnableState: u64,
 
-	//是否加密传输
-	SecurityState: u64,
-
 	//创建时间
 	CreateDate: u64,
 

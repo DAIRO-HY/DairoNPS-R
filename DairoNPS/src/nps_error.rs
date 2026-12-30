@@ -17,8 +17,8 @@ pub enum NpsError {
     #[error("发送数据失败")]
     SendDataError,
 
-    #[error("无效的Header")]
-    InvalidHeader(String),
+    #[error("认证失败")]
+    AuthError,
 
     #[error("读取数据超时")]
     TimeoutError,

@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 struct Assets;
 
 // VERSION 数据库版本号
-const VERSION: i32 = 1;
+const VERSION: i32 = 2;
 
 /// 数据库文件名
 const DB_FILE_NAME: &str = "dairo-nps.sqlite";
@@ -47,33 +47,37 @@ pub async fn init(data_dir: &str) {
     //SQLite不会自动创建目录,先确保数据目录存在
     std::fs::create_dir_all(data_dir).unwrap();
     let db_path = db_path(data_dir);
-    let db_path = db_path.to_str().unwrap();
+    let db_url = format!("sqlite://{}?mode=rwc", db_path.to_str().unwrap());
+    eprintln!("-->数据库初始化中...");
+    init_db(&db_url).await.unwrap_or_else(|it| {
+        eprintln!("-->数据库初始化失败: {}", it);
+        std::process::exit(1);
+    });
     DB_CONN
         .set(
             SqlitePoolOptions::new()
                 .max_connections(5)
-                .connect_lazy(format!("sqlite://{}?mode=rwc", db_path).as_str())
+                .connect_lazy(&db_url)
                 .unwrap(),
         )
         .unwrap();
-    eprintln!("-->数据库初始化中...");
-    init_db().await.unwrap_or_else(|it| {
-        eprintln!("-->数据库初始化失败: {}", it);
-        std::process::exit(1);
-    });
 
     eprintln!("-->数据库初始化完成。");
 }
 
-async fn init_db() -> Result<(), Box<dyn Error>> {
+async fn init_db(db_url: &str) -> Result<(), Box<dyn Error>> {
+    //升级数据库时使用单独的连接,升级完成后关闭
+    //sqlx会在连接上缓存表结构,修改表结构(如删除字段)之后,这条连接上缓存的还是旧的表结构,继续使用会导致预编译SQL失败
+    let pool = SqlitePoolOptions::new().max_connections(1).connect(db_url).await?;
+
     //升级数据库（如果需要）
-    upgrade().await?;
-    Ok(())
+    let result = upgrade(DbContext::new(pool.clone())).await;
+    pool.close().await;
+    result
 }
 
 // 数据库升级
-async fn upgrade() -> Result<(), Box<dyn Error>> {
-    let mut ctx = get_context();
+async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
     let version: i64 = sqlx::query_scalar("PRAGMA USER_VERSION")
         .fetch_one(&mut ctx)
         .await
@@ -87,6 +91,19 @@ async fn upgrade() -> Result<(), Box<dyn Error>> {
         sqlx::query("insert into system_config(in_len,out_len)values(0,0)")
             .execute(&mut ctx)
             .await?;
+    }
+    if version >= 1 && version < 2 {
+        //3.0.0开始所有隧道默认加密,去掉隧道的加密开关字段
+        let has_column: i64 = sqlx::query_scalar(
+            "select count(*) from pragma_table_info('channel') where name = 'security_state'",
+        )
+        .fetch_one(&mut ctx)
+        .await?;
+        if has_column > 0 {
+            sqlx::query("alter table channel drop column security_state")
+                .execute(&mut ctx)
+                .await?;
+        }
     }
 
     //设置数据库版本号(版本号没变时不写库,否则build.rs监听的数据库文件每次都会变,导致每次编译都重跑build.rs)

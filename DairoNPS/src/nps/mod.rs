@@ -3,7 +3,6 @@ pub mod nps_client;
 pub mod nps_pool;
 pub mod nps_proxy;
 pub mod nps_timer;
-pub mod security_util;
 
 use crate::nps::nps_pool::tcp_pool::TCPPool;
 use dashmap::DashMap;
@@ -15,6 +14,7 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 use tokio::sync::mpsc::Sender;
 use tokio::sync::{Mutex, Notify};
+use lib_np_common::crypto::Master;
 use lib_np_common::data_io_len::{AtomicDataIOLen, DataIOLen};
 
 /// 客户端连接池
@@ -64,6 +64,12 @@ pub struct ClientLive {
 
     /// 关闭通知
     pub closer: Arc<Notify>,
+
+    /// 本次会话的主密钥,用来认证加入连接池的连接,以及派生每条连接的密钥
+    pub master: Master,
+
+    /// 会话编号,每次登录都不一样
+    pub session_id: u64,
 }
 
 /// TCP桥接通信信息

@@ -100,11 +100,6 @@
             $list.append(`
                 <div class="col px-0 pb-3 px-3">
                     <div class="bg-white rounded p-2 position-relative">
-                        <div style="position: absolute;top:0;right:8px;font-size: 40px;color: #0000001c;">
-
-                            <!--是否加密-->
-                            <i class="bi ${item.securityState === 1 ? "bi-lock-fill" : "bi-unlock-fill"}"></i>
-                        </div>
                         <div class="text-center fs-5"><span>${item.name}</span></div>
                         <div>客户端:<span>${item.clientName}</span></div>
                         <div>模式:<span>${item.mode === 1 ? "TCP" : "UDP"}</span></div>

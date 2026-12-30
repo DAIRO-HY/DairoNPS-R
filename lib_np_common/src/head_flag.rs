@@ -35,11 +35,6 @@ pub const SYNC_ACTIVE_POOL_UDP_PORT: u8 = 5;
 const SYNC_ACTIVE_BRIDGE_UDP_PORT: u8 = 6;
 
 /**
- * 向客户端发送clientId
- */
-pub const SECURITY_CLIENT_KEY: u8 = 7;
-
-/**
  * 准备连接到目标服务器
  */
 pub const CONNECT_TO_TARGET_SERVER: u8 = 8;
@@ -50,7 +45,7 @@ pub const CONNECT_TO_TARGET_SERVER: u8 = 8;
 pub const POOL_IS_FULL: u8 = 9;
 
 /**
- * 连接成功标记
+ * 连接成功标记(登录握手、加入连接池握手时表示可以继续)
  */
 pub const CONNECT_SUCCESS: u8 = 10;
 

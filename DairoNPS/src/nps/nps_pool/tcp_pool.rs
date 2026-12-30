@@ -2,6 +2,7 @@ use crate::nps::nps_client;
 use crate::nps::nps_client::nps_session;
 use crate::nps_error::NpsError;
 use crate::{application, nps};
+use lib_np_common::crypto::{self, ConnKeys};
 use lib_np_common::{head_flag, time_util};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -17,6 +18,9 @@ const POOL_REQUEST_INTERVAL: Duration = Duration::from_secs(1);
 pub struct TCPPool {
     pub tcp: TcpStream,
 
+    /// 这条连接的密钥(每条连接都不一样)
+    pub keys: ConnKeys,
+
     // 创建时间(毫秒)
     pub create_time:u64,
 }
@@ -31,30 +35,58 @@ pub async fn get_pool_count(client_id: &i64) -> usize {
 }
 
 // 添加TCP连接池
+// 加入连接池握手:
+//   C → S  client_id(8)
+//   S → C  POOL_IS_FULL | CONNECT_SUCCESS pool_nonce(16)
+//   C → S  pool_proof(32)
+//   之后这条连接上的数据全部加密
 pub async fn add(mut tcp: TcpStream) -> Result<(), NpsError> {
     //读取客户端ID(设置超时,避免恶意连接)
     let client_id = tokio::time::timeout(nps_client::HANDSHAKE_TIMEOUT, tcp.read_i64()).await??;
+
+    //取出当前会话的主密钥,不能在持有锁的时候进行网络读写
+    let (master, session_id) = {
+        let client_live_map = nps::CLIENT_LIVE_MAP.lock().await;
+        let Some(client_live) = client_live_map.get(&client_id) else {
+            return Ok(());
+        };
+        if client_live.tcp_pool.len() >= application::ARGS.max_pool_count {
+            drop(client_live_map); // 释放锁
+            return reject_pool_is_full(tcp).await;
+        }
+        (client_live.master, client_live.session_id)
+    };
+
+    //要求客户端证明自己属于当前会话
+    let pool_nonce = crypto::random_nonce();
+    let mut reply = Vec::with_capacity(1 + crypto::NONCE_LEN);
+    reply.push(head_flag::CONNECT_SUCCESS);
+    reply.extend_from_slice(&pool_nonce);
+    tcp.write_all(&reply).await?;
+    let mut proof: crypto::Tag = [0u8; crypto::TAG_LEN];
+    tokio::time::timeout(nps_client::HANDSHAKE_TIMEOUT, tcp.read_exact(&mut proof)).await??;
+    if !crypto::verify_pool_proof(&master, client_id, &pool_nonce, &proof) {
+        return Err(NpsError::AuthError);
+    }
+    let keys = crypto::conn_keys(&master, &pool_nonce);
+
     let mut client_live_map = nps::CLIENT_LIVE_MAP.lock().await;
 
-    //得到客户端连接池列表
-    let Some(mut client_live) = client_live_map.get_mut(&client_id) else {
+    //握手期间客户端可能已经重新登录,旧会话的连接不能再使用
+    let Some(client_live) = client_live_map.get_mut(&client_id) else {
         return Ok(());
     };
+    if client_live.session_id != session_id {
+        return Ok(());
+    }
     if client_live.tcp_pool.len() >= application::ARGS.max_pool_count {
-        // println!("-->客户端: {}连接池已满,拒绝新连接。count: {}", client_id, pools.len());
-        //已经达到最大连接数,拒绝新连接
-        drop(client_live_map); // 释放锁
-        
-        //发送连接池已满的标记
-        tcp.write_u8(head_flag::POOL_IS_FULL).await?;
-
-        //已经达到最大连接数,拒绝新连接
-        tcp.shutdown().await?;
+        //握手期间连接池已经被其他连接填满了,直接丢弃
         return Err(NpsError::PoolIsFull);
     }
     let pool = TCPPool {
         create_time: time_util::current_millis(),
         tcp: tcp,
+        keys,
     };
     (client_live.tcp_pool).push(pool);
 
@@ -63,11 +95,21 @@ pub async fn add(mut tcp: TcpStream) -> Result<(), NpsError> {
     Ok(())
 }
 
+/// 拒绝加入连接池
+async fn reject_pool_is_full(mut tcp: TcpStream) -> Result<(), NpsError> {
+    //发送连接池已满的标记
+    tcp.write_u8(head_flag::POOL_IS_FULL).await?;
+
+    //已经达到最大连接数,拒绝新连接
+    tcp.shutdown().await?;
+    Err(NpsError::PoolIsFull)
+}
+
 /**
  * 通过客户端ID获取一个连接
  * @param clientID 客户端ID
  */
-async fn get(client_id: i64) -> Option<(TcpStream, usize)> {
+async fn get(client_id: i64) -> Option<(TCPPool, usize)> {
     let mut client_live_map = nps::CLIENT_LIVE_MAP.lock().await;
 
     //得到客户端连接池列表
@@ -80,20 +122,20 @@ async fn get(client_id: i64) -> Option<(TcpStream, usize)> {
     }
 
     //从连接池取出并移除最旧的连接，较少连接池中存在过期连接
-    Some((client_live.tcp_pool.remove(0).tcp, count))
+    Some((client_live.tcp_pool.remove(0), count))
 }
 
 /**
  * 从连接池获取一个连接,并请求添加连接池
  * @param clientID 客户端ID
  */
-pub async fn get_and_add_pool(client_id: i64) -> Option<TcpStream> {
+pub async fn get_and_add_pool(client_id: i64) -> Option<TCPPool> {
     //最长等待时间
     let deadline = Instant::now() + POOL_WAIT_TIMEOUT;
 
     //下次申请创建连接池的时间
     let mut next_request_time = Instant::now();
-    let (tcp, count) = loop {
+    let (pool, count) = loop {
         //连接池通知器,客户端已经离线时直接返回
         let notify = {
             let client_live_map = nps::CLIENT_LIVE_MAP.lock().await;
@@ -136,5 +178,5 @@ pub async fn get_and_add_pool(client_id: i64) -> Option<TcpStream> {
             2
         },
     ).await;
-    Some(tcp)
+    Some(pool)
 }

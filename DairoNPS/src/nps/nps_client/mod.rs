@@ -6,8 +6,8 @@ use crate::dao::client_dao;
 use crate::nps::nps_pool::tcp_pool;
 use crate::nps::nps_timer;
 use crate::nps_error::NpsError;
+use lib_np_common::crypto::{self, CipherReader, CipherWriter};
 use lib_np_common::{head_flag, time_util};
-use sqlx::Error;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -88,59 +88,79 @@ async fn handle_accept(mut tcp_stream: TcpStream, addr: SocketAddr) -> Result<()
     Ok(())
 }
 
-// 验证客户端回话
+// 验证客户端会话
+// 登录握手(双方都要证明自己持有秘钥,秘钥本身不在网络上传输):
+//   C → S  key_id(16) nonce_c(16)
+//   S → C  UNKNOW_KEY | DISABLED_KEY | CONNECT_SUCCESS nonce_s(16) server_proof(32)
+//   C → S  client_proof(32)
+//   之后主连接两个方向全部加密
 async fn validate_session(mut tcp_stream: TcpStream, addr: SocketAddr) -> Result<(), NpsError> {
-    //读取头部数据(设置超时,避免恶意连接)
-    let header_data = timeout(HANDSHAKE_TIMEOUT, async {
-        //得到头部部分数据长度
-        let info_len = tcp_stream.read_u8().await?;
-        let mut header_data = vec![0u8; info_len as usize];
-        tcp_stream.read_exact(&mut header_data).await?;
-        Ok::<_, std::io::Error>(header_data)
+    //读取客户端标识及随机数(设置超时,避免恶意连接)
+    let mut key_id: crypto::KeyId = [0u8; crypto::KEY_ID_LEN];
+    let mut nonce_c: crypto::Nonce = [0u8; crypto::NONCE_LEN];
+    timeout(HANDSHAKE_TIMEOUT, async {
+        tcp_stream.read_exact(&mut key_id).await?;
+        tcp_stream.read_exact(&mut nonce_c).await?;
+        Ok::<_, std::io::Error>(())
     })
     .await??;
-    let header = String::from_utf8_lossy(&header_data).into_owned();
 
-    //客户端key|版本号
-    let headers: Vec<&str> = header.split("|").collect();
-    if headers.len() != 2 {
-        return Err(NpsError::InvalidHeader(header));
-    }
-
-    //得到客户端key
-    let key = headers[0];
-    let client = match client_dao::select_by_key(&mut lib_db::get_context(), key).await {
-        Ok(v) => v,
-        Err(Error::RowNotFound) => {
-            // println!("客户端：{}获取失败", key);
-            tcp_stream.write_u8(head_flag::UNKNOW_KEY).await?;
-            tcp_stream.shutdown().await?;
-            return Ok(());
-        }
-        Err(e) => {
-            println!("客户端：{}获取失败：{}", key, e);
-            tcp_stream.shutdown().await?;
-            return Ok(());
-        }
+    //通过客户端标识找到客户端(客户端数量不多,并且登录不频繁,直接全部读出来比对)
+    let client = client_dao::select_all(&mut lib_db::get_context())
+        .await?
+        .into_iter()
+        .find(|it| crypto::key_id(&it.key) == key_id);
+    let Some(client) = client else {
+        tcp_stream.write_u8(head_flag::UNKNOW_KEY).await?;
+        tcp_stream.shutdown().await?;
+        return Ok(());
     };
     if !client.is_enabled {
-        // println!("客户端：{}已被停止服务,IP:%s", key);
         tcp_stream.write_u8(head_flag::DISABLED_KEY).await?;
         tcp_stream.shutdown().await?;
         return Ok(());
     }
 
-    let client_id = client.id;
+    //向客户端证明服务端持有秘钥
+    let nonce_s = crypto::random_nonce();
+    let server_proof = crypto::server_proof(&client.key, &key_id, &nonce_c, &nonce_s);
+    let mut reply = Vec::with_capacity(1 + crypto::NONCE_LEN + crypto::TAG_LEN);
+    reply.push(head_flag::CONNECT_SUCCESS);
+    reply.extend_from_slice(&nonce_s);
+    reply.extend_from_slice(&server_proof);
+    tcp_stream.write_all(&reply).await?;
+
+    //校验客户端的证明
+    let mut client_proof: crypto::Tag = [0u8; crypto::TAG_LEN];
+    timeout(HANDSHAKE_TIMEOUT, tcp_stream.read_exact(&mut client_proof)).await??;
+    if !crypto::verify_client_proof(&client.key, &key_id, &nonce_c, &nonce_s, &client_proof) {
+        tcp_stream.shutdown().await?;
+        return Err(NpsError::AuthError);
+    }
+
+    //从这里开始,主连接全部加密
+    let master = crypto::derive_master(&client.key, &nonce_c, &nonce_s);
+    let cipher = crypto::main_cipher(&master);
+    let (reader, writer) = tokio::io::split(tcp_stream);
+    let mut reader = CipherReader::new(reader, cipher.c2s);
+    let writer = CipherWriter::new(writer, cipher.s2c);
 
     //得到客户端版本号
-    let client_version = headers[1].to_string();
+    let client_version = timeout(HANDSHAKE_TIMEOUT, async {
+        let len = reader.read_u8().await?;
+        let mut data = vec![0u8; len as usize];
+        reader.read_exact(&mut data).await?;
+        Ok::<_, std::io::Error>(data)
+    })
+    .await??;
+    let client_version = String::from_utf8_lossy(&client_version).into_owned();
     let _ = client_dao::set_connection_info(
         &mut lib_db::get_context(),
-        client_id,
+        client.id,
         addr.ip().to_string(),
         client_version,
         time_util::current_millis() as i64,
     )
     .await;
-    nps_session::hold_on(client, tcp_stream).await
+    nps_session::hold_on(client, master, reader, writer).await
 }

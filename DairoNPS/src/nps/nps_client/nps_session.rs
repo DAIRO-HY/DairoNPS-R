@@ -1,12 +1,13 @@
 use crate::dao::client_dao::Client;
 use crate::nps;
 use crate::nps::nps_proxy::tcp_proxy;
-use crate::nps::{security_util, ClientLive};
+use crate::nps::ClientLive;
 use crate::nps_error::NpsError;
+use lib_np_common::crypto::{CipherReader, CipherWriter, Master};
 use lib_np_common::{head_flag, time_util};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, ReadHalf, WriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc::Receiver;
 use tokio::sync::Notify;
@@ -14,8 +15,18 @@ use tokio::time::Duration;
 use tokio::{io, select};
 //往客户端发送指令的专用连接
 
+/// 主连接解密读取端
+pub type MainReader = CipherReader<ReadHalf<TcpStream>>;
+
+/// 主连接加密写入端
+pub type MainWriter = CipherWriter<WriteHalf<TcpStream>>;
+
+/// 会话编号生成器,每次登录都不一样,用来判断加入连接池的连接是否属于当前会话
+static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
+
 // 保持客户端连接
-pub async fn hold_on(client: Client, npc_tcp: TcpStream) -> Result<(), NpsError> {
+// - master 本次会话的主密钥
+pub async fn hold_on(client: Client, master: Master, reader: MainReader, writer: MainWriter) -> Result<(), NpsError> {
     let client_id = client.id;
 
     // 先尝试关闭之前的连接
@@ -33,6 +44,8 @@ pub async fn hold_on(client: Client, npc_tcp: TcpStream) -> Result<(), NpsError>
             sender,
             heart_time: heart_time.clone(),
             closer: closer.clone(),
+            master,
+            session_id: NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed),
         },
     );
 
@@ -43,7 +56,7 @@ pub async fn hold_on(client: Client, npc_tcp: TcpStream) -> Result<(), NpsError>
         remove_session(client_id).await;
         return Err(e);
     }
-    let rs = start(client_id, npc_tcp, closer, heart_time, receiver).await;
+    let rs = start(client_id, reader, writer, closer, heart_time, receiver).await;
 
     //会话结束后,移除会话
     remove_session(client_id).await;
@@ -53,22 +66,15 @@ pub async fn hold_on(client: Client, npc_tcp: TcpStream) -> Result<(), NpsError>
 /// 开始会话
 async fn start(
     client_id: i64,
-    mut npc_tcp: TcpStream,
+    mut reader: MainReader,
+    mut writer: MainWriter,
     closer: Arc<Notify>,
     heart_time: Arc<AtomicU64>,
     mut receiver: Receiver<Vec<u8>>,
 ) -> Result<(), NpsError> {
 
-    //发送连接成功标记
-    npc_tcp.write_u8(head_flag::CONNECT_SUCCESS).await?;
-
     //将客户端id发送给NPC客户端
-    npc_tcp.write_i64(client_id).await?;
-
-    // 将加密秘钥发送到客户端
-    npc_tcp
-        .write_all(&*security_util::CLIENT_SECURITY_KEY)
-        .await?;
+    writer.write_all(&client_id.to_be_bytes()).await?;
     let notified = closer.notified();
     tokio::pin!(notified);
     loop {
@@ -83,14 +89,14 @@ async fn start(
                     //对方可能已经关闭，直接结束
                     return Err(NpsError::SendDataError);
                 };
-                npc_tcp.write_all(&data).await?;
+                writer.write_all(&data).await?;
             }
-            flag = npc_tcp.read_u8() =>{//从npc客户端读取标记
+            flag = reader.read_u8() =>{//从npc客户端读取标记(解密只发生在读到数据时,所以可以放在select!里)
                 let flag = flag?;
                 if flag != head_flag::MAIN_HEART_BEAT {
                     return Err(NpsError::UnknowFlagError(flag));
                 }
-                npc_tcp.write_u8(head_flag::MAIN_HEART_BEAT).await?;
+                writer.write_u8(head_flag::MAIN_HEART_BEAT).await?;
 
                 //记录当前心跳时间
                 heart_time.store(time_util::current_millis(), Ordering::Relaxed);

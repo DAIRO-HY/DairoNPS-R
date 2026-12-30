@@ -19,7 +19,8 @@ pub struct ClientEdit {
     pub version: i64,
 
     // 连接认证秘钥
-    #[validate(length(min = 1, max = 32, message = "认证秘钥不能为空;长度不能超过32位"))]
+    // 抓到登录握手的数据后可以离线暴力猜测秘钥,所以秘钥必须足够长
+    #[validate(length(min = 32, max = 32, message = "认证秘钥长度必须为32位"))]
     pub key: String,
 
     // 一些备注信息,错误信息等
@@ -37,7 +38,6 @@ pub struct ChannelEdit {
     pub mode: i64,
     pub server_port: i64,
     pub target_port: String,
-    pub security_state: i64,
 
     pub remark: Option<String>,
 

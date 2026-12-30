@@ -74,7 +74,7 @@ pub async fn detail(id: i64) -> Result<model::ClientDetail, BizError> {
         }
     } else {
         model::ClientDetail {
-            key: Alphanumeric.sample_string(&mut rand::rng(), 16),
+            key: Alphanumeric.sample_string(&mut rand::rng(), 32),
             ..Default::default()
         }
     };

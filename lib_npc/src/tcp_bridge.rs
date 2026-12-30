@@ -1,19 +1,20 @@
 use crate::application;
 use crate::npc_error::NpcError;
+use lib_np_common::crypto::{Cipher, DuplexCipher, StreamCipher};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::TcpStream;
 use tokio::{io, select, try_join};
 
 pub struct TCPBridgeParam {
-    //数据是否加密
-    pub is_encode_data: bool,
-
     //与NPS服务端的TCP
     pub nps_tcp: TcpStream,
 
     //目标服务器的地址
     pub target_addr: String,
+
+    //这条连接两个方向的加密器
+    pub cipher: DuplexCipher,
 }
 
 /**
@@ -64,18 +65,12 @@ async fn start(mut param: TCPBridgeParam) -> Result<(), NpcError> {
     };
     let (nps_reader, nps_writer) = tokio::io::split(param.nps_tcp);
     let (target_reader, target_writer) = tokio::io::split(target_tcp);
-    if param.is_encode_data { //如果需要加密传输
-        
-        //这里不能使用&*application::SECURITY_KEY.read().await来获取指针,这会导致锁无法被释放
-        let security_keys = &application::SECURITY_KEY.read().await.clone();
-        let nps2target = encode_traffic(nps_reader, target_writer, security_keys, &application::OUT_LEN);
-        let target2nps = encode_traffic(target_reader, nps_writer, security_keys, &application::IN_LEN);
-        try_join!(nps2target, target2nps)?;
-    } else {
-        let nps2target = traffic(nps_reader, target_writer, &application::OUT_LEN);
-        let target2nps = traffic(target_reader, nps_writer, &application::IN_LEN);
-        try_join!(nps2target, target2nps)?;
-    }
+    let DuplexCipher { s2c, c2s } = param.cipher;
+
+    //NPS发来的数据解密后发给目标服务器,目标服务器返回的数据加密后发给NPS
+    let nps2target = encode_traffic(nps_reader, target_writer, s2c, &application::OUT_LEN);
+    let target2nps = encode_traffic(target_reader, nps_writer, c2s, &application::IN_LEN);
+    try_join!(nps2target, target2nps)?;
     Ok(())
 }
 
@@ -83,7 +78,7 @@ async fn start(mut param: TCPBridgeParam) -> Result<(), NpcError> {
 async fn encode_traffic(
     mut reader: ReadHalf<TcpStream>,
     mut writer: WriteHalf<TcpStream>,
-    security_keys: &[u8; 256],
+    mut cipher: Cipher,
     data_len:&AtomicU64
 ) -> io::Result<()> {
     let mut buf = [0u8; 1024 * 8];
@@ -96,33 +91,8 @@ async fn encode_traffic(
         //统计流量
         data_len.fetch_add(n as u64, Ordering::Relaxed);
         
-        //需要加密处理
-        for b in &mut buf[..n] {
-            *b = security_keys[*b as usize];
-        }
-        writer.write_all(&buf[..n]).await?;
-    }
-
-    //这里必须关闭客户端的输出流，否则对方无法感知到已经关闭连接了（写失败或者读失败没有必要调用shutdown()，即使调用大概率也是失败的，所以没有意义）
-    writer.shutdown().await?;
-    Ok(())
-}
-
-/// 明文传输
-async fn traffic(
-    mut reader: ReadHalf<TcpStream>,
-    mut writer: WriteHalf<TcpStream>,
-    data_len:&AtomicU64
-) -> io::Result<()> {
-    let mut buf = [0u8; 1024 * 8];
-    loop {
-        let n = reader.read(&mut buf).await?;
-        if n == 0 {
-            break;
-        }
-        
-        //统计流量
-        data_len.fetch_add(n as u64, Ordering::Relaxed);
+        //加解密
+        cipher.apply_keystream(&mut buf[..n]);
         writer.write_all(&buf[..n]).await?;
     }
 

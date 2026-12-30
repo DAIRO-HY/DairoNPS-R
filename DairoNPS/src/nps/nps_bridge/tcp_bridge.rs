@@ -1,6 +1,7 @@
-use crate::nps::{security_util, TCPBridging};
-use crate::nps::security_util::SERVER_SECURITY_KEY;
+use crate::nps::nps_pool::tcp_pool::TCPPool;
+use crate::nps::TCPBridging;
 use crate::nps_error::NpsError;
+use lib_np_common::crypto::{self, Cipher, StreamCipher};
 use crate::{application, nps};
 use lib_np_common::{head_flag, time_util};
 use std::sync::Arc;
@@ -16,9 +17,8 @@ pub struct TcpBridgeParam {
     pub ip: String,             // 代理客户端ip地址
     pub channel_id: i64,        // 隧道ID
     pub target_port: String,    //目标端口
-    pub security_state: i64,    //是否加密传输
     pub proxy_tcp: TcpStream,   //代码tcp
-    pub client_tcp: TcpStream,  //客户端tcp
+    pub client_pool: TCPPool,   //从连接池取出的客户端连接(包含这条连接的密钥)
     pub data_len: AtomicDataIOLen, //流量统计
                                 // pub closer: Arc<Notify>,                          //关闭监听器
                                 // pub bridge_count: Arc<AtomicUsize>,               //统计桥接数
@@ -62,21 +62,21 @@ async fn spawn_start(param: TcpBridgeParam, channel_closer: Arc<Notify>, bridge_
 /**
  * 开始桥接传输数据
  */
-async fn start(mut param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsError> {
+async fn start(param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsError> {
+    let TCPPool { tcp: mut client_tcp, keys, .. } = param.client_pool;
+    let mut s2c = keys.cipher.s2c;
 
-    //发送连接目标服务器标记
-    param.client_tcp
-        .write_u8(head_flag::CONNECT_TO_TARGET_SERVER)
-        .await?;
-
-    //将加密类型及目标端口 格式:加密状态|端口  1|80   1|127.0.0.1:80
-    //1:加密  0:不加密
-    let mut target_info = String::new();
-    target_info.push_str(&(param.security_state.to_string()));
-    target_info.push('|');
-    target_info.push_str(param.target_port.as_str());
-    param.client_tcp.write_u8(target_info.len() as u8).await?;
-    param.client_tcp.write_all(target_info.as_bytes()).await?;
+    //发送连接目标服务器指令,格式: 密文(CONNECT_TO_TARGET_SERVER 长度 目标地址) HMAC(密文)
+    //目标端口格式: 80 或 127.0.0.1:80
+    let target = param.target_port.as_bytes();
+    let mut header = Vec::with_capacity(2 + target.len() + crypto::TAG_LEN);
+    header.push(head_flag::CONNECT_TO_TARGET_SERVER);
+    header.push(target.len() as u8);
+    header.extend_from_slice(target);
+    s2c.apply_keystream(&mut header);
+    let tag = crypto::header_tag(&keys.mac_key, &header);
+    header.extend_from_slice(&tag);
+    client_tcp.write_all(&header).await?;
 
     //统计当前桥接流量
     let data_len = AtomicDataIOLen::new();
@@ -96,10 +96,11 @@ async fn start(mut param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsErro
         },
     );
     let (proxy_reader, proxy_writer) = tokio::io::split(param.proxy_tcp);
-    let (client_reader, client_writer) = tokio::io::split(param.client_tcp);
+    let (client_reader, client_writer) = tokio::io::split(client_tcp);
 
+    //桥接数据继续使用发送头部的同一个加密器,密钥流位置与客户端保持一致
     let p2c = proxy_to_client(
-        param.security_state == 1,
+        s2c,
         data_len.clone(),
         param.data_len.clone(),
         proxy_reader,
@@ -107,7 +108,7 @@ async fn start(mut param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsErro
         last_rw_time.clone(),
     );
     let c2p = client_to_proxy(
-        param.security_state == 1,
+        keys.cipher.c2s,
         data_len,
         param.data_len.clone(),
         client_reader,
@@ -131,7 +132,7 @@ async fn start(mut param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsErro
 }
 
 async fn proxy_to_client(
-    need_encryption: bool,
+    mut cipher: Cipher,
     bridge_data_len: AtomicDataIOLen,
     channel_data_len: AtomicDataIOLen,
     mut proxy_reader: ReadHalf<TcpStream>,
@@ -139,9 +140,6 @@ async fn proxy_to_client(
     last_rw_time: Arc<AtomicU64>,
 ) -> io::Result<()> {
     let mut buf = [0u8; 1024 * 8];
-
-    //使用&*,避免发生值复制
-    let security_keys = &*SERVER_SECURITY_KEY;
 
     loop {
         let n = proxy_reader.read(&mut buf).await?;
@@ -153,12 +151,9 @@ async fn proxy_to_client(
         last_rw_time.store(time_util::current_millis(), Ordering::Relaxed);
         bridge_data_len.add_in(n);
         channel_data_len.add_in(n);
-        if need_encryption {
-            //需要加密处理
-            for b in &mut buf[..n] {
-                *b = security_keys[*b as usize];
-            }
-        }
+
+        //加密
+        cipher.apply_keystream(&mut buf[..n]);
         client_writer.write_all(&buf[..n]).await?;
     }
 
@@ -169,7 +164,7 @@ async fn proxy_to_client(
 }
 
 async fn client_to_proxy(
-    need_encryption: bool,
+    mut cipher: Cipher,
     bridge_data_len: AtomicDataIOLen,
     channel_data_len: AtomicDataIOLen,
     mut client_reader: ReadHalf<TcpStream>,
@@ -177,9 +172,6 @@ async fn client_to_proxy(
     last_rw_time: Arc<AtomicU64>,
 ) -> io::Result<()> {
     let mut buf = [0u8; 1024 * 8];
-
-    //使用&*,避免发生值复制
-    let security_keys = &*security_util::SERVER_SECURITY_KEY;
     loop {
         let n = client_reader.read(&mut buf).await?;
         if n == 0 {
@@ -190,12 +182,9 @@ async fn client_to_proxy(
         last_rw_time.store(time_util::current_millis(), Ordering::Relaxed);
         bridge_data_len.add_out(n);
         channel_data_len.add_out(n);
-        if need_encryption {
-            //需要解密处理
-            for b in &mut buf[..n] {
-                *b = security_keys[*b as usize];
-            }
-        }
+
+        //解密
+        cipher.apply_keystream(&mut buf[..n]);
         proxy_writer.write_all(&buf[..n]).await?;
     }
     //这里必须关闭客户端的输出流，否则对方无法感知到已经关闭连接了（写失败或者读失败没有必要调用shutdown()，即使调用大概率也是失败的，所以没有意义）

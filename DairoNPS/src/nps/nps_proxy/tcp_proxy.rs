@@ -97,7 +97,7 @@ async fn start(
         let (mut proxy_tcp, addr) = tcp_listener.accept().await?;
 
         //从连接池里取出一个连接
-        let Some(client_tcp) = tcp_pool::get_and_add_pool(channel.client_id).await else {
+        let Some(client_pool) = tcp_pool::get_and_add_pool(channel.client_id).await else {
             continue;
         };
         tcp_bridge::ready(
@@ -105,9 +105,8 @@ async fn start(
                 ip: addr.ip().to_string(),
                 channel_id: channel.id,
                 target_port: channel.target_port.clone(),
-                security_state: channel.security_state,
                 proxy_tcp,
-                client_tcp,
+                client_pool,
                 data_len: data_len.clone(),
             },
             bridge_count.clone(),

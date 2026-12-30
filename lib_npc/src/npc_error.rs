@@ -11,6 +11,9 @@ pub enum NpcError {
     #[error("未知的Flag")]
     UnknowFlagError(u8),
 
+    #[error("认证失败")]
+    AuthError,
+
     #[error("无效的Header")]
     InvalidHeader(String),
 }

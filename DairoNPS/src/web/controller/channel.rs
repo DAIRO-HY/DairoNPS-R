@@ -39,7 +39,6 @@ pub async fn list() -> Vec<model::ChannelList> {
             is_enabled: it.is_enabled,
             in_len: it.in_len.data_size(),
             out_len: it.out_len.data_size(),
-            security_state: it.security_state,
             error: it.error,
         })
         .collect::<Vec<_>>();
@@ -76,7 +75,6 @@ pub async fn detail(id: i64, client_id: i64) -> Result<model::ChannelDetail, Biz
             .to_string(),
             in_len: channel.in_len.data_size(),
             out_len: channel.out_len.data_size(),
-            security_state: channel.security_state,
             version: channel.version,
         }
     } else {
@@ -128,7 +126,6 @@ pub async fn edit(form: form::ChannelEdit) -> Result<(), BizError> {
     channel.mode = form.mode;
     channel.server_port = form.server_port;
     channel.target_port = form.target_port;
-    channel.security_state = form.security_state;
     channel.remark = form.remark;
     channel.version = form.version;
 
@@ -248,7 +245,6 @@ pub mod model {
         pub is_enabled: bool,
         pub in_len: String,
         pub out_len: String,
-        pub security_state: i64,
         pub error: Option<String>,
     }
 
@@ -267,7 +263,6 @@ pub mod model {
         pub is_enabled: String,
         pub in_len: String,
         pub out_len: String,
-        pub security_state: i64,
 
         // 乐观排他用的版本号
         pub version: i64,

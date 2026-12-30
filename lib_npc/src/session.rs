@@ -1,6 +1,7 @@
 use crate::application::Argument;
 use crate::npc_error::NpcError;
 use crate::{application, tcp_pool};
+use lib_np_common::crypto::{self, CipherReader, CipherWriter, Master};
 use lib_np_common::{head_flag, time_util};
 use std::io::ErrorKind;
 use std::sync::atomic::Ordering;
@@ -9,6 +10,12 @@ use tokio::net::TcpStream;
 use tokio::time::Duration;
 use tokio::time::sleep;
 use tokio::{io, select, try_join};
+
+/// 主连接解密读取端
+type MainReader = CipherReader<ReadHalf<TcpStream>>;
+
+/// 主连接加密写入端
+type MainWriter = CipherWriter<WriteHalf<TcpStream>>;
 
 /// 标记为已开启状态,检查和设置在同一把锁内完成,防止并发调用时重复开启
 /// 返回false表示已经在运行中
@@ -133,19 +140,32 @@ async fn spawn_start(args: Argument, nps_tcp: TcpStream) {
     }
 }
 
+/// 当前会话信息,创建连接池时使用,避免重新登录后新旧会话混用
+#[derive(Clone, Copy)]
+pub(crate) struct Session {
+    pub client_id: i64,
+
+    /// 本次会话的主密钥
+    pub master: Master,
+}
+
 /**
  * 开始
+ * 登录握手(双方都要证明自己持有秘钥,秘钥本身不在网络上传输):
+ *   C → S  CLIENT_TO_SERVER_MAIN_CONNECTION key_id(16) nonce_c(16)
+ *   S → C  UNKNOW_KEY | DISABLED_KEY | CONNECT_SUCCESS nonce_s(16) server_proof(32)
+ *   C → S  client_proof(32)
+ *   之后主连接两个方向全部加密
  */
 async fn start(args: Argument, mut nps_tcp: TcpStream) -> Result<(), NpcError> {
-    //向服务器端发送客户端信息
-    let header = format!("{}|{}", args.key, application::VERSION);
-    nps_tcp
-        .write_all(&[
-            head_flag::CLIENT_TO_SERVER_MAIN_CONNECTION,
-            header.len() as u8,
-        ])
-        .await?;
-    nps_tcp.write_all(header.as_bytes()).await?;
+    //向服务器端发送客户端标识及随机数
+    let key_id = crypto::key_id(&args.key);
+    let nonce_c = crypto::random_nonce();
+    let mut hello = Vec::with_capacity(1 + crypto::KEY_ID_LEN + crypto::NONCE_LEN);
+    hello.push(head_flag::CLIENT_TO_SERVER_MAIN_CONNECTION);
+    hello.extend_from_slice(&key_id);
+    hello.extend_from_slice(&nonce_c);
+    nps_tcp.write_all(&hello).await?;
 
     let flag = nps_tcp.read_u8().await?;
     match flag {
@@ -161,29 +181,50 @@ async fn start(args: Argument, mut nps_tcp: TcpStream) -> Result<(), NpcError> {
             *application::NPC_CONNECT_MSG.lock().unwrap() = "该秘钥被禁用".to_string();
             return Ok(());
         }
-        head_flag::CONNECT_SUCCESS => {
-            *application::NPC_CONNECT_MSG.lock().unwrap() = "已连接到NPS服务器".to_string();
-            //连接成功
-        }
+        head_flag::CONNECT_SUCCESS => {}
         _ => {
             return Err(NpcError::UnknowFlagError(flag));
         }
     }
 
+    //校验服务端的证明,防止连接到伪造的服务端
+    let mut nonce_s: crypto::Nonce = [0u8; crypto::NONCE_LEN];
+    let mut server_proof: crypto::Tag = [0u8; crypto::TAG_LEN];
+    nps_tcp.read_exact(&mut nonce_s).await?;
+    nps_tcp.read_exact(&mut server_proof).await?;
+    if !crypto::verify_server_proof(&args.key, &key_id, &nonce_c, &nonce_s, &server_proof) {
+        println!("-->服务端认证失败");
+        *application::NPC_CONNECT_MSG.lock().unwrap() =
+            "服务端认证失败,请确认服务端地址及版本是否正确".to_string();
+        return Err(NpcError::AuthError);
+    }
+
+    //向服务端证明客户端持有秘钥
+    let client_proof = crypto::client_proof(&args.key, &key_id, &nonce_c, &nonce_s);
+    nps_tcp.write_all(&client_proof).await?;
+
+    //从这里开始,主连接全部加密
+    let master = crypto::derive_master(&args.key, &nonce_c, &nonce_s);
+    let cipher = crypto::main_cipher(&master);
+    let (reader, writer) = io::split(nps_tcp);
+    let mut reader = CipherReader::new(reader, cipher.s2c);
+    let mut writer = CipherWriter::new(writer, cipher.c2s);
+
+    //发送客户端版本号
+    let version = application::VERSION.as_bytes();
+    let mut data = Vec::with_capacity(1 + version.len());
+    data.push(version.len() as u8);
+    data.extend_from_slice(version);
+    writer.write_all(&data).await?;
+
     //获取客户端ID
-    let client_id = nps_tcp.read_i64().await?;
+    let client_id = reader.read_i64().await?;
     application::CLIENT_ID.store(client_id, Ordering::Relaxed);
+    let session = Session { client_id, master };
 
-    //客户端加解密秘钥
-    let mut buf = [0u8; 256];
-    nps_tcp.read_exact(&mut buf).await?;
-
-    //更新秘钥
-    *application::SECURITY_KEY.write().await = buf;
-
+    *application::NPC_CONNECT_MSG.lock().unwrap() = "已连接到NPS服务器".to_string();
     println!("-->与服务端连接成功");
-    let (reader, mut writer) = io::split(nps_tcp);
-    let result = try_join!(heart(&mut writer), receive(args, reader));
+    let result = try_join!(heart(&mut writer), receive(args, session, reader));
 
     if let Err(e) = result {
         return Err(e);
@@ -194,7 +235,7 @@ async fn start(args: Argument, mut nps_tcp: TcpStream) -> Result<(), NpcError> {
 /**
  * 从服务端收到数据
  */
-async fn receive(args: Argument, mut reader: ReadHalf<TcpStream>) -> Result<(), NpcError> {
+async fn receive(args: Argument, session: Session, mut reader: MainReader) -> Result<(), NpcError> {
     loop {
         let flag = reader.read_u8().await?;
         //fmt.Printf("-->收到标记：%d : %c\n", flag, rune(flag))
@@ -202,7 +243,7 @@ async fn receive(args: Argument, mut reader: ReadHalf<TcpStream>) -> Result<(), 
             //服务器向客户端申请TCP连接池请求
             head_flag::REQUEST_TCP_POOL => {
                 let count = reader.read_u8().await?;
-                tcp_pool::create(args.clone(), count)
+                tcp_pool::create(args.clone(), session, count)
             }
 
             // //服务器向客户端申请UDP连接池请求
@@ -252,7 +293,7 @@ async fn receive(args: Argument, mut reader: ReadHalf<TcpStream>) -> Result<(), 
 }
 
 // 定期心跳
-async fn heart(writer: &mut WriteHalf<TcpStream>) -> Result<(), NpcError> {
+async fn heart(writer: &mut MainWriter) -> Result<(), NpcError> {
     loop {
         //每个一段时间发送一次心跳包
 
