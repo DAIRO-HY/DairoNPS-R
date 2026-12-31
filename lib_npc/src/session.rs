@@ -268,43 +268,13 @@ async fn receive(args: Argument, session: Session, mut reader: MainReader) -> Re
                 tcp_pool::create(args.clone(), session, count)
             }
 
-            // //服务器向客户端申请UDP连接池请求
-            // case HeaderUtil.REQUEST_UDP_POOL:
-            // 	header, err := HeaderUtil.GetHeader(mine.npsTCP)
-            // 	if err != nil {
-            // 		return
-            // 	}
-            //
-            // 	//创建数量
-            // 	count, _ := strconv.ParseInt(header, 10, 64)
-            //
-            // 	//创建连接池
-            // 	udp_pool.Create(int(count))
-            //
             //服务器端回复了心跳
             head_flag::MAIN_HEART_BEAT => {
                 //println("-->收到服务器心跳数据:${System.currentTimeMillis()}")
-                //fmt.Printf("当前UDP连接池:%d UDP桥接数:%d \n", udp_pool.Count(), udp_bridge.Count())
                 // lastHeartTime = time.Now().UnixMilli()
                 application::LAST_HEART_TIME.store(time_util::current_millis(), Ordering::Relaxed)
             }
 
-            ////服务器向客户端同步当前处于激活状态的UDP连接池端口
-            //case HeaderUtil.SYNC_ACTIVE_POOL_UDP_PORT : {
-            //    val ports = HeaderUtil.getHeader(this.npcTCP) ?: continue
-            //    UDPPoolManager.syncServerActivePort(ports)
-            //}
-            //
-            // //向客户端同步当前保留的UDP连接端口
-            // case HeaderUtil.SYNC_ACTIVE_BRIDGE_UDP_PORT:
-            // 	ports, err := HeaderUtil.GetHeader(mine.npsTCP)
-            // 	if err != nil {
-            // 		return
-            // 	}
-            // 	fmt.Println(ports)
-            // 	//UDPBriageManager.syncServerActivePort(ports)
-            //
-            // }
             _ => {
                 //未知的标记,无法知道后面跟着多少字节数据,继续读取会导致数据错位
                 //直接断开连接,等待心跳检测重新连接
@@ -332,6 +302,7 @@ async fn shutdown_all() {
         if !*application::IS_NPC_RUNNING.lock().unwrap()
             && application::POOL_COUNT.load(Ordering::Relaxed) == 0
             && application::BRIDGE_COUNT.load(Ordering::Relaxed) == 0
+            && application::UDP_CONN_COUNT.load(Ordering::Relaxed) == 0
         {
             break;
         }

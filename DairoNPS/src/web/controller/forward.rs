@@ -26,6 +26,7 @@ pub async fn list() -> Vec<model::ForwardList> {
         .map(|it| model::ForwardList {
             id: it.id,
             name: it.name,
+            mode: it.mode,
             server_port: it.server_port,
             target_port: it.target_port,
             is_enabled: it.is_enabled,
@@ -48,6 +49,7 @@ pub async fn detail(id: i64) -> Result<model::ForwardDetail, BizError> {
         model::ForwardDetail {
             id: channel.id,
             name: channel.name,
+            mode: channel.mode,
             server_port: channel.server_port,
             target_port: channel.target_port,
             remark: channel.remark,
@@ -62,7 +64,11 @@ pub async fn detail(id: i64) -> Result<model::ForwardDetail, BizError> {
             out_len: channel.out_len.data_size(),
         }
     } else {
-        model::ForwardDetail::default()
+        //新建时默认TCP
+        model::ForwardDetail {
+            mode: 1,
+            ..model::ForwardDetail::default()
+        }
     };
     Ok(detail)
 }
@@ -89,12 +95,16 @@ pub async fn edit(form: form::ForwardEdit) -> Result<(), BizError> {
     };
     forward.id = form.id;
     forward.name = form.name;
+    forward.mode = form.mode;
     forward.server_port = form.server_port;
     forward.target_port = form.target_port;
     forward.remark = form.remark;
 
     //检查端口是否已被占用
-    port_check::check_tcp_port(&mut ctx, forward.server_port, 0, forward.id).await?;
+    if forward.mode != 1 && forward.mode != 2 {
+        return Err(biz_error!("不支持的转发模式"));
+    }
+    port_check::check_port(&mut ctx, forward.mode, forward.server_port, 0, forward.id).await?;
 
     let mut err = None;
     if form.id == 0 {
@@ -107,17 +117,16 @@ pub async fn edit(form: form::ForwardEdit) -> Result<(), BizError> {
     }
     if let Some(e) = err {
         let err_msg = e.to_string();
-        if err_msg == "UNIQUE constraint failed: forward.server_port" {
-            return Err(BizError::field(
-                "serverPort",
-                "该端口已被其他端口转发占用，请换一个端口。",
-            ));
+        //sqlx的错误信息带有前缀,例如: error returned from database: (code: 2067) UNIQUE constraint failed: forward.name
+        if err_msg.contains("UNIQUE constraint failed: forward.name") {
+            return Err(BizError::field("name", "该名称已被其他端口转发使用，请换一个名称。"));
         }
         return Err(biz_error!(e.to_string()));
     }
+    //先关闭正在运行的监听,否则从TCP改成UDP(或者反过来)时,原来的监听会一直存在
+    forward::tcp_accept::shutdown(forward.id).await;
     if forward.is_enabled {
-        //当前隧道有效并且当前客户端在线，则开启隧道监听
-        forward::tcp_accept::accept_forward(forward);
+        forward::accept(forward);
     }
     Ok(())
 }
@@ -163,7 +172,7 @@ pub async fn toggle_enable(id: i64) {
         forward::tcp_accept::shutdown(id).await;
     } else {
         forward.is_enabled = true;
-        forward::tcp_accept::accept_forward(forward);
+        forward::accept(forward);
     };
 }
 
@@ -176,6 +185,7 @@ pub mod model {
     pub struct ForwardList {
         pub id: i64,
         pub name: String,
+        pub mode: i64,
         pub server_port: i64,
         pub target_port: String,
         pub is_enabled: bool,
@@ -189,6 +199,7 @@ pub mod model {
     pub struct ForwardDetail {
         pub id: i64,
         pub name: String,
+        pub mode: i64,
         pub server_port: i64,
         pub target_port: String,
         pub remark: Option<String>,

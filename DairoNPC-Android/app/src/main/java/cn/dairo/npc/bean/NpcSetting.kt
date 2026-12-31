@@ -13,11 +13,6 @@ data class NpcSetting (
     val tcpPort: String = "",
 
     /**
-     * udp端口
-     */
-    val udpPort: String = "",
-
-    /**
      * 秘钥
      */
     var key: String = "",

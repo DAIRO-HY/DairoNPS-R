@@ -126,20 +126,6 @@ private fun ContentView(
             },
             icon = Icons.Default.Pin,
         )
-        Spacer(Modifier.height(10.dp))
-
-        TextEditBox(
-            value = state.npcSetting.udpPort,
-            placeholder = "UDP端口(默认1882)",
-            onValueChange = { udpPort ->
-                vm.update {
-                    state.copy(
-                        npcSetting = state.npcSetting.copy(udpPort = udpPort)
-                    )
-                }
-            },
-            icon = Icons.Default.Pin,
-        )
 
         Spacer(Modifier.height(20.dp))
 

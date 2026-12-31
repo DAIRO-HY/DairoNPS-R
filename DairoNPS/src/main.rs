@@ -7,6 +7,7 @@ mod forward;
 mod model;
 mod nps;
 mod nps_error;
+mod udp_relay;
 mod util;
 mod web;
 

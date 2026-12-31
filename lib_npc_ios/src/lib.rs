@@ -43,7 +43,6 @@ pub struct NpcStatus {
 pub extern "C" fn npc_open(
     host_p: *const c_char,
     tcp_port: i32,
-    udp_port: i32,
     key_p: *const c_char,
     device_name_p: *const c_char,
 ) {
@@ -57,7 +56,6 @@ pub extern "C" fn npc_open(
     let args = Argument {
         host,
         tcp_port: tcp_port as u16,
-        udp_port: udp_port as u16,
         key,
         device_name: Some(device_name),
     };

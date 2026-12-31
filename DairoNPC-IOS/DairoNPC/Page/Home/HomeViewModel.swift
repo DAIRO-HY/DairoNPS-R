@@ -111,7 +111,6 @@ class HomeViewModel: ObservableObject {
         NPCRustBridge.open(
             npcSetting.host,
             Int32(npcSetting.tcpPort)!,
-            Int32(npcSetting.udpPort)!,
             npcSetting.key,
             DeviceInfo.description
         )

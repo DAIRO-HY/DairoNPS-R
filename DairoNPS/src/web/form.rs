@@ -52,6 +52,9 @@ pub struct ForwardEdit {
 
     #[validate(length(min = 1, max = 32, message = "名称不能为空;长度不能超过32位"))]
     pub name: String,
+
+    /// 转发模式 1:TCP 2:UDP
+    pub mode: i64,
     pub server_port: i64,
     pub target_port: String,
 

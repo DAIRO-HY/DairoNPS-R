@@ -11,7 +11,6 @@ pub extern "system" fn Java_cn_dairo_npc_NPCRustBridge_open<'local>(
     _this: JClass<'local>,
     host: JString<'local>,
     tcp_port: jint,
-    udp_port: jint,
     key: JString<'local>,
     device_name: JString<'local>,
 ) {
@@ -20,13 +19,11 @@ pub extern "system" fn Java_cn_dairo_npc_NPCRustBridge_open<'local>(
             //JString的值必须要在这里才能被读取出来，因为一旦这个函数返回，JNI的局部引用就会被释放掉，JString对象也就无法再被访问了。
             let host = host.to_string();
             let tcp_port = tcp_port as u16;
-            let udp_port = udp_port as u16;
             let key = key.to_string();
             let device_name = device_name.to_string();
             lib_npc::start_in_thread(Argument {
                 host,
                 tcp_port,
-                udp_port,
                 key,
                 device_name: Some(device_name),
             });

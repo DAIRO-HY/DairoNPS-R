@@ -9,5 +9,4 @@ services:
       #    服务端端口
       DAIRO_NPC_HOST: www.xxxxxx.com
       DAIRO_NPC_TCP_PORT: 1881
-      DAIRO_NPC_UDP_PORT: 1882
       DAIRO_NPC_KEY: xxxxxxxxxx

@@ -2,7 +2,7 @@ use crate::dao::channel_dao::Channel;
 use crate::dao::client_dao;
 use crate::dao::{channel_dao, traffic_stats_dao};
 use crate::extension::number::NumberExtension;
-use crate::nps::nps_proxy::tcp_proxy;
+use crate::nps::nps_proxy::{tcp_proxy, udp_proxy};
 use crate::web::biz_error::BizError;
 use crate::web::{form, port_check};
 use crate::{biz_error, biz_errorf, nps};
@@ -130,12 +130,10 @@ pub async fn edit(form: form::ChannelEdit) -> Result<(), BizError> {
     channel.version = form.version;
 
     //检查端口是否已被占用
-    match channel.mode {
-        1 => port_check::check_tcp_port(&mut ctx, channel.server_port, channel.id, 0).await?,
-        //UDP隧道功能开发中,开发完成后改回: port_check::check_udp_port(&mut ctx, channel.server_port, channel.id).await?
-        2 => return Err(biz_error!("UDP隧道功能开发中,暂不支持创建UDP隧道")),
-        _ => return Err(biz_error!("不支持的隧道模式")),
+    if channel.mode != 1 && channel.mode != 2 {
+        return Err(biz_error!("不支持的隧道模式"));
     }
+    port_check::check_port(&mut ctx, channel.mode, channel.server_port, channel.id, 0).await?;
 
     let mut err = None;
     if form.id == 0 {
@@ -150,7 +148,7 @@ pub async fn edit(form: form::ChannelEdit) -> Result<(), BizError> {
         return Err(biz_error!(e.to_string()));
     }
 
-    //先关闭正在运行的TCP监听,否则隧道从TCP改成其他模式时,原来的TCP监听会一直存在
+    //先关闭正在运行的监听,否则隧道从TCP改成UDP(或者反过来)时,原来的监听会一直存在
     tcp_proxy::shutdown_by_channel(channel.id).await;
     if channel.is_enabled
         && nps::CLIENT_LIVE_MAP
@@ -223,7 +221,8 @@ fn ready_channel(channel: Channel) {
         //TCP隧道
         1 => tcp_proxy::ready_channel(channel),
 
-        //UDP隧道暂未实现
+        //UDP隧道
+        2 => udp_proxy::ready_channel(channel),
         _ => {}
     }
 }

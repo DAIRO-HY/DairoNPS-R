@@ -7,7 +7,10 @@ use lib_np_common::data_io_len::{AtomicDataIOLen, DataIOLen};
 
 pub mod tcp_accept;
 pub mod tcp_bridge;
+pub mod udp_accept;
 pub mod forward_timer;
+
+use crate::dao::forward_dao::Forward;
 
 //端口转发监听信息
 pub static FORWARD_LIVE_MAP: LazyLock<Mutex<HashMap<i64, ForwardLive>>> =
@@ -20,6 +23,9 @@ pub static FORWARD_BRIDGING_MAP: LazyLock<DashMap<u64, TCPBridging>> =
 /// 端口转发监听连接信息
 #[derive(Debug)]
 pub struct ForwardLive {
+    /// 转发模式 1:TCP 2:UDP
+    pub mode: i64,
+
     /// 当前流量总和
     pub data_len: AtomicDataIOLen,
 
@@ -43,6 +49,9 @@ pub struct TCPBridging {
     /// 端口转发ID
     pub forward_id: i64,
 
+    /// 转发模式 1:TCP 2:UDP(UDP时一个会话算一个桥接,ip为外部用户的ip:端口)
+    pub mode: i64,
+
     /// 流量
     pub data_len: AtomicDataIOLen,
 
@@ -54,6 +63,18 @@ pub struct TCPBridging {
 
     ///关闭监听器
     pub closer: Arc<Notify>,
+}
+
+/// 按转发模式开启端口转发监听
+/// 关闭时TCP和UDP都使用tcp_accept::shutdown
+pub fn accept(forward: Forward) {
+    match forward.mode {
+        //UDP端口转发
+        2 => udp_accept::accept_forward(forward),
+
+        //TCP端口转发
+        _ => tcp_accept::accept_forward(forward),
+    }
 }
 
 /// 开启转发端口监听

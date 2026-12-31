@@ -89,6 +89,7 @@ async fn start(param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsError> {
         TCPBridging {
             ip: param.ip.clone(),
             channel_id: param.channel_id,
+            mode: 1,
             data_len: data_len.clone(),
             create_time: time_util::current_millis(),
             last_rw_time: last_rw_time.clone(),

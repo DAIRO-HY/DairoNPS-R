@@ -10,6 +10,7 @@ mod npc_error;
 pub mod session;
 mod tcp_bridge;
 mod tcp_pool;
+mod udp_bridge;
 
 pub static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
     // Builder::new_current_thread()

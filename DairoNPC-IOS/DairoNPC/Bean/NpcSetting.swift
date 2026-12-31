@@ -11,18 +11,13 @@ struct NpcSetting  : Codable{
     var tcpPort: String = ""
     
     /**
-     * udp端口
-     */
-    var udpPort: String = ""
-    
-    /**
      * 秘钥
      */
     var key: String = ""
     
 //    static var new12: NpcSetting{
 //        get{
-//            NpcSetting(host:"",tcpPort:"",udpPort:"",key:"")
+//            NpcSetting(host:"",tcpPort:"",key:"")
 //        }
 //    }
 }

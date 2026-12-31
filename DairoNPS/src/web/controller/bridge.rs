@@ -54,6 +54,7 @@ pub async fn list(value: String) -> Vec<BridgeList> {
                     .get(&it.channel_id)
                     .map(String::to_string)
                     .unwrap_or_default(),
+                mode: if it.mode == 2 { "UDP" } else { "TCP" },
                 ip: it.ip.clone(),
                 in_len: it.data_len.load_in().data_size(),
                 out_len: it.data_len.load_out().data_size(),
@@ -89,6 +90,7 @@ pub async fn list(value: String) -> Vec<BridgeList> {
                     .get(&it.forward_id)
                     .map(String::to_string)
                     .unwrap_or_default(),
+                mode: if it.mode == 2 { "UDP" } else { "TCP" },
                 ip: it.ip.clone(),
                 in_len: it.data_len.load_in().data_size(),
                 out_len: it.data_len.load_out().data_size(),
@@ -138,6 +140,9 @@ pub mod model {
     #[serde(rename_all = "camelCase")]
     pub struct BridgeList {
         pub tag: u64,
+
+        /// 模式 TCP/UDP
+        pub mode: &'static str,
         pub name: String,
         pub ip: String,
         pub in_len: String,

@@ -2,9 +2,10 @@ use crate::application;
 use crate::application::Argument;
 use crate::npc_error::NpcError;
 use crate::session::Session;
-use crate::tcp_bridge;
+use crate::{tcp_bridge, udp_bridge};
 use lib_np_common::crypto::{self, ConnKeys, DuplexCipher, StreamCipher};
 use lib_np_common::head_flag;
+use lib_np_common::udp_frame::UdpHeader;
 use std::io::ErrorKind;
 use std::sync::atomic::Ordering;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -98,7 +99,9 @@ async fn start(args: Argument, session: Session) -> Result<(), NpcError> {
 
 /**
  * 等待分配工作
- * 服务端发来的指令格式: 密文(CONNECT_TO_TARGET_SERVER 长度 目标地址) HMAC(密文)
+ * 服务端发来的指令格式: 密文(标记 长度 内容) HMAC(密文)
+ *   CONNECT_TO_TARGET_SERVER: 内容是目标地址,这条连接用来桥接一个TCP连接
+ *   CONNECT_TO_TARGET_UDP:    内容是UdpHeader,这条连接加入某个UDP隧道的连接组
  */
 async fn wait_work(mut nps_tcp: TcpStream, keys: ConnKeys) -> Result<(), NpcError> {
     let ConnKeys { cipher, mac_key } = keys;
@@ -109,13 +112,13 @@ async fn wait_work(mut nps_tcp: TcpStream, keys: ConnKeys) -> Result<(), NpcErro
     nps_tcp.read_exact(&mut ciphertext).await?;
     let mut prefix = [ciphertext[0], ciphertext[1]];
     s2c.apply_keystream(&mut prefix);
-    let [flag, target_len] = prefix;
-    if flag != head_flag::CONNECT_TO_TARGET_SERVER {
+    let [flag, body_len] = prefix;
+    if flag != head_flag::CONNECT_TO_TARGET_SERVER && flag != head_flag::CONNECT_TO_TARGET_UDP {
         return Err(NpcError::UnknowFlagError(flag));
     }
 
-    //读取目标地址密文及HMAC
-    ciphertext.resize(2 + target_len as usize, 0);
+    //读取内容密文及HMAC
+    ciphertext.resize(2 + body_len as usize, 0);
     nps_tcp.read_exact(&mut ciphertext[2..]).await?;
     let mut tag: crypto::Tag = [0u8; crypto::TAG_LEN];
     nps_tcp.read_exact(&mut tag).await?;
@@ -124,22 +127,31 @@ async fn wait_work(mut nps_tcp: TcpStream, keys: ConnKeys) -> Result<(), NpcErro
     if !crypto::verify_header_tag(&mac_key, &ciphertext, &tag) {
         return Err(NpcError::AuthError);
     }
-    let mut target = ciphertext[2..].to_vec();
-    s2c.apply_keystream(&mut target);
-    let mut target_addr = String::from_utf8(target)
-        .map_err(|it| NpcError::InvalidHeader(String::from_utf8_lossy(it.as_bytes()).into_owned()))?;
-
-    //目标端口格式: 80 或 127.0.0.1:80
-    if !target_addr.contains(":") {
-        //如果没有包含了ip地址,则默认是本地地址
-        target_addr.insert_str(0, "127.0.0.1:");
-    }
+    let mut body = ciphertext[2..].to_vec();
+    s2c.apply_keystream(&mut body);
 
     //桥接数据继续使用读取头部的同一个解密器,密钥流位置与服务端保持一致
+    let cipher = DuplexCipher { s2c, c2s };
+    if flag == head_flag::CONNECT_TO_TARGET_UDP {
+        let header = UdpHeader::decode(&body)
+            .ok_or_else(|| NpcError::InvalidHeader(String::from_utf8_lossy(&body).into_owned()))?;
+        udp_bridge::ready(nps_tcp, cipher, header.group_id, header.session_timeout, full_target_addr(header.target));
+        return Ok(());
+    }
+    let target_addr = String::from_utf8(body)
+        .map_err(|it| NpcError::InvalidHeader(String::from_utf8_lossy(it.as_bytes()).into_owned()))?;
     tcp_bridge::ready(tcp_bridge::TCPBridgeParam {
         nps_tcp,
-        target_addr,
-        cipher: DuplexCipher { s2c, c2s },
+        target_addr: full_target_addr(target_addr),
+        cipher,
     });
     Ok(())
+}
+
+/// 目标端口格式: 80 或 127.0.0.1:80,没有包含ip地址时默认是本地地址
+fn full_target_addr(mut target_addr: String) -> String {
+    if !target_addr.contains(":") {
+        target_addr.insert_str(0, "127.0.0.1:");
+    }
+    target_addr
 }

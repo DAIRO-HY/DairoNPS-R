@@ -140,7 +140,6 @@ class HomeViewModel(private val application: Application) : AndroidViewModel(app
         NPCRustBridge.open(
             npcSetting.host,
             npcSetting.tcpPort.toInt(),
-            npcSetting.udpPort.toInt(),
             npcSetting.key,
             DeviceInfo.description()
         )

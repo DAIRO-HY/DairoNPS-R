@@ -17,7 +17,7 @@ struct ContentView: View {
                 .foregroundStyle(.tint)
             Text("Hello, world!\(count)")
             Button("START"){
-                NPCRustBridge.open("192.168.3.63", 1881, 1881, "dvdvdf", DeviceInfo.description)
+                NPCRustBridge.open("192.168.3.63", 1881, "dvdvdf", DeviceInfo.description)
             }
             Button("STOP"){
                 NPCRustBridge.close()

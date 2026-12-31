@@ -99,9 +99,6 @@ pub struct Argument {
     #[arg(long, env = "DAIRO_NPS_TCP_PORT", default_value = "1881")]
     pub tcp_port: u16,
 
-    /// 服务端监听UDP端口,客户端通过此端口进行连接
-    #[arg(long, env = "DAIRO_NPS_UDP_PORT", default_value = "1882")]
-    pub udp_port: u16,
 
     /// 是否重启模式
     #[arg(long)]
@@ -139,6 +136,23 @@ pub struct Argument {
     /// 数据流量收集插入数据库间隔，单位毫秒
     #[arg(long, env = "DAIRO_NPS_DATA_COLLECT_INSERT_INTERVAL", default_value = "6000")]
     pub data_collect_insert_interval: u64,
+
+    /// 每条UDP隧道使用的连接数,隧道里所有会话共用这些连接,每个包都走发送队列最空闲的连接
+    /// 连接越多,单条连接丢包重传时受影响的包越少,但占用的连接池连接也越多
+    #[arg(long, env = "DAIRO_NPS_UDP_CONN_COUNT", default_value = "4", value_parser = clap::value_parser!(u16).range(1..=32))]
+    pub udp_conn_count: u16,
+
+    /// UDP会话空闲超时时间(秒),超过这个时间没有收发数据就关闭会话
+    #[arg(long, env = "DAIRO_NPS_UDP_SESSION_TIMEOUT", default_value = "60", value_parser = clap::value_parser!(u16).range(5..=3600))]
+    pub udp_session_timeout: u16,
+
+    /// 每条UDP隧道(或UDP端口转发)最多的会话数
+    #[arg(long, env = "DAIRO_NPS_MAX_UDP_SESSION", default_value = "1024")]
+    pub max_udp_session: usize,
+
+    /// 同一来源IP每秒最多新建的UDP会话数,防止用伪造来源IP的方式刷会话
+    #[arg(long, env = "DAIRO_NPS_UDP_SESSION_RATE", default_value = "20")]
+    pub udp_session_rate: u32,
 
     /// 数据保存目录(数据库文件、账号文件都保存在这个目录下)
     #[arg(long, env = "DAIRO_NPS_DATA_DIR", default_value = DEFAULT_DATA_DIR)]

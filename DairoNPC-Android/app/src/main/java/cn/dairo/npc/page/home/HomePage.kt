@@ -236,7 +236,6 @@ private fun NpcStatusView(vm: HomeViewModel = viewModel()) = CardView {
             Text(state.npcStatus.connectMsg)
             NpcInfoView("服务器", state.npcSetting.host)
             NpcInfoView("TCP端口", state.npcSetting.tcpPort)
-            NpcInfoView("UDP端口", state.npcSetting.udpPort)
             NpcInfoView("连接秘钥", state.npcSetting.key)
         }
     }

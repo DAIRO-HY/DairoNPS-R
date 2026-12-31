@@ -63,9 +63,14 @@ async fn get_data() -> model::NPSStatus {
 
     let channel_live_map = nps::CHANNEL_LIVE_MAP.lock().await;
     let channel_count = channel_live_map.len();
-    let tcp_bridge_count = channel_live_map
-        .iter()
-        .fold(0, |p, (_, it)| p + it.bridge_count.load(Ordering::Relaxed));
+    let bridge_count_by_mode = |mode: i64| {
+        channel_live_map
+            .iter()
+            .filter(|(_, it)| it.mode == mode)
+            .fold(0, |p, (_, it)| p + it.bridge_count.load(Ordering::Relaxed))
+    };
+    let tcp_bridge_count = bridge_count_by_mode(1);
+    let udp_session_count = bridge_count_by_mode(2);
     drop(channel_live_map);
 
     let forward_live_map = forward::FORWARD_LIVE_MAP.lock().await;
@@ -80,6 +85,7 @@ async fn get_data() -> model::NPSStatus {
         online_client_count,  //在线客户端数量
         tcp_bridge_count,     //当前TCP桥接数
         tcp_pool_count,       //当前TCP连接池
+        udp_session_count,    //当前UDP会话数
         forward_count,        //端口转发监听数量
         forward_bridge_count, //端口转发会话数
         in_len: total_len.in_len.data_size(), //入网流量
@@ -106,11 +112,8 @@ pub mod model {
         // 当前TCP连接池
         pub tcp_pool_count: usize,
 
-        // // 当前UDP会话数
-        // pub UdpBridgeCount: usize,
-        //
-        // // 当前UDP连接池
-        // pub UdpPoolCount: usize,
+        // 当前UDP隧道会话数
+        pub udp_session_count: usize,
 
         // 入网流量
         pub in_len: String,

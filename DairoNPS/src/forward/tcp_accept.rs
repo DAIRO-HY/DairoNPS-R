@@ -13,8 +13,7 @@ pub async fn ready() -> Result<(), NpsError> {
     //获取所有启用的端口转发信息
     let active_list = forward_dao::select_enabled(&mut lib_db::get_context()).await?;
     for it in active_list {
-        //只监听TCP隧道
-        accept_forward(it);
+        forward::accept(it);
     }
     Ok(())
 }
@@ -43,6 +42,7 @@ async fn spawn_start(forward: Forward) {
     forward::FORWARD_LIVE_MAP.lock().await.insert(
         forward_id,
         forward::ForwardLive {
+            mode: forward.mode,
             closer: closer.clone(),
             data_len: data_len.clone(),
             start_len: DataIOLen::from(forward.in_len, forward.out_len),

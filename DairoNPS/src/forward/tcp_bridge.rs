@@ -44,6 +44,7 @@ pub async fn ready(param: TcpBridgeParam) {
             TCPBridging {
                 ip: param.ip,
                 forward_id: param.forward_id,
+                mode: 1,
                 data_len: bridge_data_len.clone(),
                 create_time: time_util::current_millis(),
                 last_rw_time: last_rw_time.clone(),

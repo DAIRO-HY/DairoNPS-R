@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 struct Assets;
 
 // VERSION 数据库版本号
-const VERSION: i32 = 3;
+const VERSION: i32 = 4;
 
 /// 数据库文件名
 const DB_FILE_NAME: &str = "dairo-nps.sqlite";
@@ -109,6 +109,11 @@ async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
     if version >= 1 && version < 3 {
         //3.0.0开始客户端登录时会上报设备信息,客户端表新增device字段
         rebuild_table(&mut ctx, "client", "client.sql").await?;
+    }
+
+    if version >= 1 && version < 4 {
+        //3.0.0开始端口转发支持UDP,端口转发表新增mode字段,并去掉server_port的唯一约束(同一端口号可以同时用于TCP和UDP)
+        rebuild_table(&mut ctx, "forward", "forward.sql").await?;
     }
 
     //设置数据库版本号(版本号没变时不写库,否则build.rs监听的数据库文件每次都会变,导致每次编译都重跑build.rs)

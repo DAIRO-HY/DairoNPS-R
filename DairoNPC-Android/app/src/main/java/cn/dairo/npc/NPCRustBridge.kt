@@ -15,7 +15,6 @@ object NPCRustBridge {
     external fun open(
         host: String,
         tcpPort: Int,
-        udpPort: Int,
         key: String,
         deviceName: String
     )

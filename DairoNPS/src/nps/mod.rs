@@ -35,6 +35,9 @@ pub struct ChannelLive {
     /// 所属客户端ID
     pub client_id: i64,
 
+    /// 隧道模式 1:TCP 2:UDP
+    pub mode: i64,
+
     /// 当前流量总和
     pub data_len: AtomicDataIOLen,
 
@@ -83,6 +86,9 @@ pub struct TCPBridging {
 
     /// 隧道ID
     pub channel_id: i64,
+
+    /// 隧道模式 1:TCP 2:UDP(UDP时一个会话算一个桥接,ip为外部用户的ip:端口)
+    pub mode: i64,
 
     /// 流量
     pub data_len: AtomicDataIOLen,

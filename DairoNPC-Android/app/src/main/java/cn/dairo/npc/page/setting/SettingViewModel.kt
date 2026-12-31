@@ -43,9 +43,6 @@ class SettingViewModel(private val application: Application) : AndroidViewModel(
         if(npcSetting.tcpPort.isBlank()){
             npcSetting = npcSetting.copy(tcpPort = "1881")
         }
-        if(npcSetting.udpPort.isBlank()){
-            npcSetting = npcSetting.copy(udpPort = "1882")
-        }
 
         if(npcSetting.host.isBlank()){
             application.toast("服务器地址不能为空")
@@ -57,10 +54,6 @@ class SettingViewModel(private val application: Application) : AndroidViewModel(
         }
         if(npcSetting.tcpPort.toIntOrNull() !in 1..65535) {
             application.toast("TCP端口必须为正整数且小于65536")
-            return
-        }
-        if(npcSetting.udpPort.toIntOrNull() !in 1..65535) {
-            application.toast("UDP端口必须为正整数且小于65536")
             return
         }
         viewModelScope.launch {

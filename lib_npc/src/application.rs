@@ -34,6 +34,9 @@ pub const CHECK_HEART_TIME: u64 = HEART_TIME * 3;
 /// 桥接数量
 pub static BRIDGE_COUNT: AtomicU16 = AtomicU16::new(0);
 
+/// UDP隧道正在使用的连接数(UDP的会话数计入桥接数量)
+pub static UDP_CONN_COUNT: AtomicU16 = AtomicU16::new(0);
+
 /// 连接池数量
 pub static POOL_COUNT: AtomicU16 = AtomicU16::new(0);
 
@@ -63,9 +66,6 @@ pub struct Argument {
 
     #[arg(short, long, env = "DAIRO_NPC_TCP_PORT", default_value = "1881")]
     pub tcp_port: u16,
-
-    #[arg(short, long, env = "DAIRO_NPC_UDP_PORT", default_value = "1882")]
-    pub udp_port: u16,
 
     /// 客户端秘钥(必填),在服务端后台添加客户端时生成
     #[arg(short, long, env = "DAIRO_NPC_KEY", value_parser = NonEmptyStringValueParser::new())]
@@ -113,7 +113,6 @@ impl std::fmt::Debug for Argument {
         f.debug_struct("Argument")
             .field("host", &self.host)
             .field("tcp_port", &self.tcp_port)
-            .field("udp_port", &self.udp_port)
             .field("key", &self.masked_key())
             .field("device_name", &self.device_name)
             .finish()
@@ -140,7 +139,6 @@ mod tests {
         Argument {
             host: String::new(),
             tcp_port: 1881,
-            udp_port: 1882,
             key: String::new(),
             device_name: device_name.map(|it| it.to_string()),
         }

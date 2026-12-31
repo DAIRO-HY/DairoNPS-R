@@ -95,7 +95,6 @@ struct HomePage: View {
                     Text(self.vm.state.npcStatus.connectMsg).frame(maxWidth: .infinity, alignment: .leading)
                     self.npcInfoView("服务器", self.vm.state.npcSetting.host)
                     self.npcInfoView("TCP端口", self.vm.state.npcSetting.tcpPort)
-                    self.npcInfoView("UDP端口", self.vm.state.npcSetting.udpPort)
                     self.npcInfoView("连接秘钥", self.vm.state.npcSetting.key)
                 }
                 .padding(.all, 10)

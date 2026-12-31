@@ -2,6 +2,7 @@ use crate::dao::channel_dao;
 use crate::dao::channel_dao::Channel;
 use crate::nps::nps_bridge::tcp_bridge;
 use crate::nps::nps_pool::tcp_pool;
+use crate::nps::nps_proxy::udp_proxy;
 use crate::nps_error::NpsError;
 use crate::{application, nps};
 use std::sync::atomic::AtomicUsize;
@@ -14,9 +15,13 @@ pub async fn ready_client(client_id: i64) -> Result<(), NpsError> {
     //开启NPS客户端ID下所有的隧道
     let active_list = channel_dao::select_active_by_client_id(&mut lib_db::get_context(), client_id).await?;
     for it in active_list {
-        if it.mode == 1 {
-            //只监听TCP隧道
-            ready_channel(it);
+        match it.mode {
+            //TCP隧道
+            1 => ready_channel(it),
+
+            //UDP隧道
+            2 => udp_proxy::ready_channel(it),
+            _ => {}
         }
     }
     Ok(())
@@ -48,6 +53,7 @@ async fn spawn_start(channel: Channel) {
         channel_id,
         nps::ChannelLive {
             client_id,
+            mode: channel.mode,
             data_len: data_len.clone(),
             start_len: DataIOLen::from(channel.in_len, channel.out_len),
             closer: channel_closer.clone(),
