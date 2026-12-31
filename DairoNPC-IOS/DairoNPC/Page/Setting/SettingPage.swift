@@ -14,60 +14,66 @@ struct SettingPage: View {
     //是否显示秘钥
     @State private var showKey = false
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 28) {
-                VStack(spacing: 14) {
-                    LogoMark(size: 76, radius: 20)
-                        .shadow(color: AppColor.blue.opacity(0.35), radius: 18)
-                    Text("连接到 DairoNPS 服务端")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(AppColor.text)
-                        .padding(.top, 4)
-                    Text("填写服务端地址和连接秘钥。秘钥在服务端后台的“客户端”页面里查看。")
-                        .font(.system(size: 14))
-                        .foregroundColor(AppColor.muted)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(4)
-                }
-                CardView(spacing: 16, padding: 20) {
-                    self.field("服务器", icon: "server.rack", placeholder: "例如 nps.example.com", text: $vm.state.npcSetting.host, keyboard: .URL)
-                    self.field("端口", icon: "number", placeholder: "默认 1881", text: $vm.state.npcSetting.tcpPort, keyboard: .numberPad)
-                    self.keyField()
-                    if let error = self.vm.state.error {
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.circle")
-                            Text(error)
+        //iPad等宽屏时表单在屏幕中间,否则下半屏是空的
+        let isWide = self.sizeClass == .regular
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 28) {
+                    VStack(spacing: 14) {
+                        LogoMark(size: 76, radius: 20)
+                            .shadow(color: AppColor.blue.opacity(0.35), radius: 18)
+                        Text("连接到 DairoNPS 服务端")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(AppColor.text)
+                            .padding(.top, 4)
+                        Text("填写服务端地址和连接秘钥。秘钥在服务端后台的“客户端”页面里查看。")
+                            .font(.system(size: 14))
+                            .foregroundColor(AppColor.muted)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(4)
+                    }
+                    CardView(spacing: 16, padding: 20) {
+                        self.field("服务器", icon: "server.rack", placeholder: "例如 nps.example.com", text: $vm.state.npcSetting.host, keyboard: .URL)
+                        self.field("端口", icon: "number", placeholder: "默认 1881", text: $vm.state.npcSetting.tcpPort, keyboard: .numberPad)
+                        self.keyField()
+                        if let error = self.vm.state.error {
+                            HStack(spacing: 8) {
+                                Image(systemName: "exclamationmark.circle")
+                                Text(error)
+                            }
+                            .font(.system(size: 13))
+                            .foregroundColor(AppColor.red)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(AppColor.red.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AppColor.red, lineWidth: 1))
                         }
-                        .font(.system(size: 13))
-                        .foregroundColor(AppColor.red)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(AppColor.red.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AppColor.red, lineWidth: 1))
+                        Button(action: self.vm.save) {
+                            Text("保存并连接")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .background(AppColor.blue)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .shadow(color: AppColor.blue.opacity(0.3), radius: 12, y: 6)
+                        }
+                        .padding(.top, 4)
                     }
-                    Button(action: self.vm.save) {
-                        Text("保存并连接")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(AppColor.blue)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .shadow(color: AppColor.blue.opacity(0.3), radius: 12, y: 6)
-                    }
-                    .padding(.top, 4)
+                    Text("通信全程加密 · DairoNPC \(NPCRustBridge.getInfo().version)")
+                        .font(.system(size: 12))
+                        .foregroundColor(AppColor.muted)
                 }
-                Text("通信全程加密 · DairoNPC \(NPCRustBridge.getInfo().version)")
-                    .font(.system(size: 12))
-                    .foregroundColor(AppColor.muted)
+                .frame(maxWidth: isWide ? 480 : 420)
+                .padding(.horizontal, 20)
+                .padding(.top, isWide ? 32 : 48)
+                .padding(.bottom, 32)
+                .frame(maxWidth: .infinity, minHeight: isWide ? geo.size.height : nil)
             }
-            .frame(maxWidth: 420)
-            .padding(.horizontal, 20)
-            .padding(.top, 48)
-            .padding(.bottom, 32)
-            .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboardIfAvailable()
         .background(GridBackground())

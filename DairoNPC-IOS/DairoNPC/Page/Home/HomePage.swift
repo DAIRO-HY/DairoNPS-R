@@ -6,20 +6,35 @@ struct HomePage: View {
     //是否显示秘钥
     @State private var showKey = false
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// iPad等宽屏: 两栏布局,网速曲线拉高填满屏幕;iPhone和iPad分屏的窄窗口: 单栏
+    private var isWide: Bool { self.sizeClass == .regular }
+
+    /// 宽屏时内容的最大宽度
+    private var maxContentWidth: CGFloat { self.isWide ? 980 : 640 }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                self.statusView()
-                self.speedView()
-                self.dataSizeView()
-                self.connectCountView()
-                self.infoView()
+        GeometryReader { geo in
+            ScrollView {
+                Group {
+                    if self.isWide {
+                        self.wideLayout()
+                            //内容不够一屏时撑满一屏(网速曲线拉高),否则下半屏是空的
+                            .frame(minHeight: max(geo.size.height - 12 - 28, 0), alignment: .top)
+                            .padding(.horizontal, 28)
+                            .padding(.top, 12)
+                            .padding(.bottom, 28)
+                    } else {
+                        self.compactLayout()
+                            .padding(.horizontal, 16)
+                            .padding(.top, 4)
+                            .padding(.bottom, 32)
+                    }
+                }
+                .frame(maxWidth: self.maxContentWidth)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-            .padding(.bottom, 32)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
         .background(GridBackground())
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -30,6 +45,34 @@ struct HomePage: View {
         }
         .onDisappear {
             self.vm.cancelLoopGetStatus()
+        }
+    }
+
+    /**
+     * 单栏布局(iPhone)
+     */
+    private func compactLayout() -> some View {
+        VStack(spacing: 14) {
+            self.statusView()
+            self.speedView()
+            self.dataSizeView()
+            self.connectCountView()
+            self.infoView()
+        }
+    }
+
+    /**
+     * 宽屏布局(iPad)
+     */
+    private func wideLayout() -> some View {
+        VStack(spacing: 18) {
+            self.statusView()
+            self.speedView()
+            HStack(alignment: .top, spacing: 18) {
+                self.dataSizeView()
+                self.connectCountView()
+            }
+            self.infoView()
         }
     }
 
@@ -54,9 +97,9 @@ struct HomePage: View {
             }
             .accessibilityLabel("设置")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, self.isWide ? 28 : 16)
         .padding(.vertical, 8)
-        .frame(maxWidth: 640)
+        .frame(maxWidth: self.maxContentWidth)
         .frame(maxWidth: .infinity)
         .background(AppColor.bg.opacity(0.94).ignoresSafeArea(edges: .top))
     }
@@ -84,41 +127,58 @@ struct HomePage: View {
             message = "点击下方按钮启动连接"
         }
         let setting = self.vm.state.npcSetting
-        return CardView(spacing: 18, padding: 20) {
-            HStack(spacing: 18) {
-                StatusRing(color: color, breathing: connState == .connected)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Circle().fill(color).frame(width: 9, height: 9)
-                        Text(label).font(.system(size: 24, weight: .bold)).foregroundColor(color)
-                    }
-                    Text(message)
-                        .font(.system(size: 13))
-                        .foregroundColor(AppColor.muted)
-                        .lineLimit(2)
-                    Text("\(setting.host):\(setting.tcpPort)")
-                        .font(.mono(13))
-                        .foregroundColor(AppColor.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .accessibilityElement(children: .combine)
-            }
-            Button(action: self.vm.onOpenNpcClick) {
+        let info = HStack(spacing: 18) {
+            StatusRing(color: color, breathing: connState == .connected)
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Image(systemName: "power")
-                    Text(self.vm.state.isOpened ? "断开连接" : "启动连接")
+                    Circle().fill(color).frame(width: 9, height: 9)
+                    Text(label).font(.system(size: 24, weight: .bold)).foregroundColor(color)
                 }
-                .font(.system(size: 16, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundColor(self.vm.state.isOpened ? AppColor.red : .white)
-                .background(self.vm.state.isOpened ? Color.clear : AppColor.blue)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(self.vm.state.isOpened ? AppColor.red : Color.clear, lineWidth: 1)
-                )
+                Text(message)
+                    .font(.system(size: 13))
+                    .foregroundColor(AppColor.muted)
+                    .lineLimit(2)
+                Text("\(setting.host):\(setting.tcpPort)")
+                    .font(.mono(13))
+                    .foregroundColor(AppColor.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
+            .accessibilityElement(children: .combine)
+        }
+        return CardView(spacing: 18, padding: 20) {
+            if self.isWide {
+                //宽屏: 按钮放在右侧
+                HStack(spacing: 18) {
+                    info
+                    Spacer(minLength: 0)
+                    self.powerButton().frame(width: 220)
+                }
+            } else {
+                info
+                self.powerButton()
+            }
+        }
+    }
+
+    /**
+     * 启动/断开连接按钮
+     */
+    private func powerButton() -> some View {
+        Button(action: self.vm.onOpenNpcClick) {
+            HStack(spacing: 8) {
+                Image(systemName: "power")
+                Text(self.vm.state.isOpened ? "断开连接" : "启动连接")
+            }
+            .font(.system(size: 16, weight: .semibold))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundColor(self.vm.state.isOpened ? AppColor.red : .white)
+            .background(self.vm.state.isOpened ? Color.clear : AppColor.blue)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(self.vm.state.isOpened ? AppColor.red : Color.clear, lineWidth: 1)
+            )
         }
     }
 
@@ -138,7 +198,8 @@ struct HomePage: View {
                 self.speedValue("arrow.down", AppColor.cyan, "下行", self.vm.state.downSpeed)
             }
             SpeedChart(upList: self.vm.state.upSpeedHistory, downList: self.vm.state.downSpeedHistory)
-                .frame(height: 96)
+                //宽屏时拉高,填满屏幕剩余的高度
+                .frame(minHeight: self.isWide ? 220 : 96, maxHeight: self.isWide ? .infinity : 96)
                 .accessibilityHidden(true)
             HStack {
                 Text("60 秒前")

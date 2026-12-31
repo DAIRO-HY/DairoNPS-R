@@ -158,11 +158,11 @@ services:
 
 **iOS / Android App**
 
-打开 App，填写服务器地址、TCP 端口和连接秘钥，点「保存并连接」即可。首页可以看到连接状态、流量、网速、桥接数和连接池数量。
+打开 App，填写服务器、端口和秘钥，点「保存并连接」即可。首页可以看到连接状态、最近 60 秒的实时网速曲线、累计流量、桥接数和连接池数量。App 跟随系统自动切换深色/浅色主题。
 
-| 配置                                                         | 运行状态                                                   |
-|--------------------------------------------------------------|------------------------------------------------------------|
-| <img src="document/appstore/iphone-6.9/3_setting.png" width="260"> | <img src="document/appstore/iphone-6.9/1_home.png" width="260"> |
+| 配置                                                                     | 运行状态（深色）                                                       | 运行状态（浅色）                                                        |
+|--------------------------------------------------------------------------|------------------------------------------------------------------------|-------------------------------------------------------------------------|
+| <img src="document/appstore/iphone-6.9/3_setting_light.png" width="240"> | <img src="document/appstore/iphone-6.9/1_home_dark.png" width="240"> | <img src="document/appstore/iphone-6.9/2_home_light.png" width="240"> |
 
 客户端连上后，管理后台的客户端卡片会显示在线图标，访问 `服务器IP:服务端口` 就能访问到内网服务了。
 
@@ -236,11 +236,15 @@ document/          构建脚本、Dockerfile、文档与截图
 
 ## 管理后台截图
 
+**登录**
+
+![登录](document/images/admin_login.png)
+
 **首页**：总流量、在线客户端数、隧道数、连接池情况，以及流量和实时网速图表。
 
 ![首页](document/images/admin_index.png)
 
-**客户端**：查看客户端在线状态、版本、IP 和流量，可停用、编辑、删除。
+**客户端**：查看客户端在线状态、版本、IP、设备和流量，可停用、编辑、删除。
 
 ![客户端](document/images/admin_client.png)
 
@@ -252,10 +256,18 @@ document/          构建脚本、Dockerfile、文档与截图
 
 ![隧道详情](document/images/admin_channel_edit.png)
 
-**端口转发**
+**端口转发**：由服务端直接转发到目标，支持 TCP 和 UDP。
 
 ![端口转发](document/images/admin_forward.png)
 
-**桥接列表**：当前正在通信的连接，可以手动中断。
+**域名解析**：按域名转发 HTTP/HTTPS 请求，可以配置证书、强制 HTTPS 和负载均衡。
+
+![域名解析](document/images/admin_domain.png)
+
+**域名解析详情**：转发目标、负载均衡模式、证书和自定义请求头。
+
+![域名解析详情](document/images/admin_domain_edit.png)
+
+**桥接列表**：当前正在通信的连接（TCP、UDP 会话和域名访问），可以手动中断。
 
 ![桥接列表](document/images/admin_bridge.png)
