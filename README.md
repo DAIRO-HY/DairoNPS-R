@@ -1,3 +1,5 @@
+<p align="center"><img src="document/logo/dairo-icon-rounded.svg" alt="DairoNPS" width="120"></p>
+
 # DairoNPS
 
 DairoNPS 是一个用 Rust 编写的轻量级**内网穿透**工具：把内网（家里、公司、手机所在的局域网）里的服务，通过一台有公网 IP 的服务器映射出去，让你在任何地方都能访问。
