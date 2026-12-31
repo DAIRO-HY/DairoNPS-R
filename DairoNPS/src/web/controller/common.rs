@@ -8,6 +8,7 @@ pub async fn global() -> model::GlobalData {
     model::GlobalData {
         is_need_restart: application::IS_NEED_RESTART.load(std::sync::atomic::Ordering::Acquire),
         is_restarting: application::IS_RESTARTING.load(std::sync::atomic::Ordering::Acquire),
+        version: env!("CARGO_PKG_VERSION"),
     }
 }
 
@@ -54,6 +55,9 @@ pub mod model {
 
         // 是否正在重启
         pub is_restarting: bool,
+
+        // 服务端版本
+        pub version: &'static str,
     }
 
     #[derive(Debug, Serialize)]

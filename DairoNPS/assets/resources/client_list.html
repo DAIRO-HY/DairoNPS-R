@@ -1,18 +1,15 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="dark">
 <head>
     {{template include/head}}
     <title>客户端</title>
 </head>
 <body>
 {{template include/top-bar}}
-<div class="mx-0 mt-3">
-    <div id="list" class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-0">
-    </div>
-</div>
+<div id="list" class="card-grid"></div>
 <script>
     $(function(){
-        addNavBtn("添加", () => {
+        addNavBtn("添加客户端", () => {
             window.location.href = "/client_edit.html"
         });
         init()
@@ -29,40 +26,48 @@
      */
     function fillData(data){
         const $list = $("#list").empty()
+        if (data.length === 0) {
+            $list.append(`<div class="empty-state">还没有客户端，点击右上角“添加客户端”新建一个。</div>`)
+        }
         data.forEach(item=>{
+            let state = ["on", "在线"]
+            if (!item.isEnabled) {
+                state = ["off", "已停用"]
+            } else if (!item.isOnline) {
+                state = ["err", "离线"]
+            }
             $list.append(`
-              <div class="col px-0 pb-3 px-3">
-                <div class="bg-white rounded p-2 position-relative">
-                    <div style="position: absolute;top:0;right:8px;font-size: 40px;color: #0000001c;">
-
-                        <!--在线状态-->
-                        <i class="bi opacity-50 ${item.isOnline ? "bi-wifi text-success" : "bi-wifi-off text-danger"}"></i>
-                    </div>
-                    <div class="text-center fs-5"><span>${item.name}</span></div>
-                    <div>版本:<span>${item.clientVersion}</span></div>
-                    <div>秘钥:<span>${item.key}</span></div>
-                    <div>IP:<span>${item.ip}</span></div>
-                    <div>设备:<span>${item.device}</span></div>
-                    <div>入网:<span>${item.inLen}</span> &nbsp;&nbsp;出网<span>${item.outLen}</span></div>
-                    <div class="text-end">
-                        <button class="btn btn-sm btn-outline-danger" onclick="onToggleEnableClick(${item.id})">
+              <article class="np-card ${state[0]}">
+                <div class="stripe"></div>
+                <div class="card-top">
+                    <h2 class="card-title"><a href="/client_edit.html?id=${item.id}">${item.name}</a></h2>
+                    <span class="state ${state[0]}"><span class="dot ${state[0]}"></span>${state[1]}</span>
+                </div>
+                <div class="mapping"><span class="arrow">秘钥</span><span>${item.key}</span></div>
+                <div class="kv-grid">
+                    <div class="kv"><span class="k">入网</span><span class="v">${item.inLen}</span></div>
+                    <div class="kv"><span class="k">出网</span><span class="v">${item.outLen}</span></div>
+                    <div class="kv"><span class="k">版本</span><span class="v">${item.clientVersion || "-"}</span></div>
+                </div>
+                <div class="kv-grid" style="grid-template-columns: minmax(0, 1fr) minmax(0, 2fr)">
+                    <div class="kv"><span class="k">IP</span><span class="v">${item.ip || "-"}</span></div>
+                    <div class="kv"><span class="k">设备</span><span class="v" title="${item.device ?? ""}">${item.device || "-"}</span></div>
+                </div>
+                <div class="card-foot">
+                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="onToChannelListClick(${item.id})"><i class="bi bi-broadcast me-1"></i>隧道</button>
+                    <div class="actions">
+                        <button type="button" class="ibtn" onclick="onToggleEnableClick(${item.id})" aria-label="${item.isEnabled ? "停用" : "启用"}" title="${item.isEnabled ? "停用" : "启用"}">
                             <i class="bi ${item.isEnabled ? "bi-pause-fill" : "bi-play-fill"}"></i>
                         </button>
-                        <button class="btn btn-sm btn-outline-danger" onclick="onDeleteClick(${item.id})">
+                        <button type="button" class="ibtn danger" onclick="onDeleteClick(${item.id})" aria-label="删除" title="删除">
                             <i class="bi bi-trash3"></i>
                         </button>
-                        <a class="btn btn-sm btn-outline-primary"
-                          href="/client_edit.html?id=${item.id}"><i
-                                class="bi bi-pencil-square"></i></a>
-                        <button class="btn btn-sm btn-outline-primary" onclick="onToChannelListClick(${item.id})">
-                            隧道
-                        </button>
+                        <a class="ibtn accent" href="/client_edit.html?id=${item.id}" aria-label="编辑" title="编辑"><i class="bi bi-pencil-square"></i></a>
                     </div>
                 </div>
-              </div>`
+              </article>`
             )
         })
-
     }
 
     /**

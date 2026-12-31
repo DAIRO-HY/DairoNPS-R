@@ -1,22 +1,30 @@
-<div id="dataSizeChartDiv" class="px-3 mt-3" style="display: none;">
-    <div class="bg-white rounded">
-        <div id="dataSizeDateDiv" class="p-2 d-flex">
-            <input id="dataSizeChartDateStart" class="form-control" type="datetime-local" style="width: 170px;">
-            <div class="p-2">～</div>
-            <input id="dataSizeChartDateEnd" class="form-control" type="datetime-local" style="width: 170px;">
-            <button class="btn btn-outline-primary ms-2" onclick="onDataSizeChartDateRangeClick('1h')">1小时</button>
-            <button class="btn btn-outline-primary ms-2" onclick="onDataSizeChartDateRangeClick('1d')">1天</button>
-            <button class="btn btn-outline-primary ms-2" onclick="onDataSizeChartDateRangeClick('today')">今天</button>
-            <button class="btn btn-outline-primary ms-2" onclick="onDataSizeChartDateRangeClick('7d')">7天</button>
-            <button class="btn btn-outline-primary ms-2" onclick="onDataSizeChartDateRangeClick('1m')">1个月</button>
-            <button class="btn btn-outline-primary ms-2" onclick="onDataSizeChartDateRangeClick('month')">本月</button>
-            <button class="btn btn-outline-primary ms-2" onclick="onDataSizeChartDateRangeClick('1y')">1年</button>
-            <button class="btn btn-outline-primary ms-2" onclick="onDataSizeChartDateRangeClick('year')">今年</button>
+<div id="dataSizeChartDiv" class="chart-wrap" style="display: none;">
+    <section class="panel chart-card">
+        <div class="chart-head">
+            <div class="chart-title"><h2>流量统计</h2><span class="unit" id="dataSizeUnit"></span></div>
+            <div class="d-flex gap-3"><span class="legend"><i style="background: #22D3EE"></i>入网</span><span class="legend"><i style="background: #A78BFA"></i>出网</span></div>
         </div>
-        <div style="width: 100%;height: 300px;">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="date-range">
+                <input id="dataSizeChartDateStart" class="form-control" type="datetime-local" aria-label="开始时间" onchange="onDataSizeChartDateChange()">
+                <span>～</span>
+                <input id="dataSizeChartDateEnd" class="form-control" type="datetime-local" aria-label="结束时间" onchange="onDataSizeChartDateChange()">
+            </div>
+            <div class="seg" id="dataSizeRangeSeg" role="group" aria-label="时间范围">
+                <button type="button" data-range="1h" onclick="onDataSizeChartDateRangeClick('1h')">1小时</button>
+                <button type="button" data-range="1d" onclick="onDataSizeChartDateRangeClick('1d')">1天</button>
+                <button type="button" data-range="today" onclick="onDataSizeChartDateRangeClick('today')">今天</button>
+                <button type="button" data-range="7d" onclick="onDataSizeChartDateRangeClick('7d')">7天</button>
+                <button type="button" data-range="1m" onclick="onDataSizeChartDateRangeClick('1m')">1个月</button>
+                <button type="button" data-range="month" onclick="onDataSizeChartDateRangeClick('month')">本月</button>
+                <button type="button" data-range="1y" onclick="onDataSizeChartDateRangeClick('1y')">1年</button>
+                <button type="button" data-range="year" onclick="onDataSizeChartDateRangeClick('year')">今年</button>
+            </div>
+        </div>
+        <div style="position: relative; width: 100%; height: 280px;">
             <canvas id="dataSizeLog"></canvas>
         </div>
-    </div>
+    </section>
 </div>
 <script>
 
@@ -59,6 +67,10 @@
      * @param tag
      */
     function onDataSizeChartDateRangeClick(tag) {
+        $("#dataSizeRangeSeg button").each((_, obj) => {
+            $(obj).toggleClass("active", obj.getAttribute("data-range") === tag)
+                .attr("aria-pressed", obj.getAttribute("data-range") === tag)
+        })
         const dataSizeChartDateEnd = document.getElementById("dataSizeChartDateEnd")
         const dataSizeChartDateStart = document.getElementById("dataSizeChartDateStart")
         const date = new Date()
@@ -103,6 +115,27 @@
                 break;
         }
 
+        queryDataSizeByInput()
+    }
+
+    /**
+     * 手动修改了开始或结束时间
+     */
+    function onDataSizeChartDateChange() {
+        $("#dataSizeRangeSeg button").removeClass("active").attr("aria-pressed", false)
+        queryDataSizeByInput()
+    }
+
+    /**
+     * 按输入框里的时间范围查询
+     */
+    function queryDataSizeByInput() {
+        const dataSizeChartDateEnd = document.getElementById("dataSizeChartDateEnd")
+        const dataSizeChartDateStart = document.getElementById("dataSizeChartDateStart")
+        if (!dataSizeChartDateStart.value || !dataSizeChartDateEnd.value) {
+            return
+        }
+
         //开始时间
         const startTime = new Date(dataSizeChartDateStart.value).getTime() / 1000
 
@@ -132,6 +165,7 @@
      * 曲线图初始化
      */
     function initDataSizeChart(labels, inDataList, outDataList, unit) {
+        $("#dataSizeUnit").text(unit)
         if (dataSizeChart != null) {
             dataSizeChart.options.scales.y.title.text = unit
             dataSizeChart.data.labels = labels
@@ -147,19 +181,23 @@
                 {
                     label: '入网流量',
                     data: inDataList,
-                    pointRadius:1,//小圆点大小
-                    borderWidth:2,//线粗细
-                    borderColor: "#22ff00",
-                    fill: false,
+                    pointRadius: 0,//小圆点大小
+                    pointHoverRadius: 3,
+                    borderWidth: 2,//线粗细
+                    borderColor: CHART_IN_COLOR,
+                    backgroundColor: chartGradient(CHART_IN_COLOR),
+                    fill: true,
                     // cubicInterpolationMode: 'monotone',
                     tension: 0.4
                 }, {
                     label: '出网流量',
                     data: outDataList,
-                    pointRadius:1,//小圆点大小
-                    borderWidth:2,//线粗细
-                    borderColor: "#ff0000",
-                    fill: false,
+                    pointRadius: 0,//小圆点大小
+                    pointHoverRadius: 3,
+                    borderWidth: 2,//线粗细
+                    borderColor: CHART_OUT_COLOR,
+                    backgroundColor: chartGradient(CHART_OUT_COLOR),
+                    fill: true,
                     tension: 0.4
                 }
             ]
@@ -187,17 +225,22 @@
                 scales: {
                     x: {
                         display: true,
-                        title: {
-                            display: true
+                        grid: {
+                            display: false
+                        },
+                        ticks: {
+                            maxRotation: 0,
+                            autoSkipPadding: 24
                         }
                     },
                     y: {
                         display: true,
                         title: {
-                            display: true,
+                            display: false,
                             text: unit
                         },
-                        suggestedMin: 0,
+                        min: 0,
+                        suggestedMax: 1,
                         //suggestedMax: 200
                     }
                 }

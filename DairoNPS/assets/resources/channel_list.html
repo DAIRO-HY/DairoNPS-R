@@ -1,43 +1,29 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="dark">
 <head>
     {{template include/head}}
     <title>隧道列表</title>
 </head>
 <body>
 {{template include/top-bar}}
-<div class="m-3 p-2 bg-white rounded">
-    <form onchange="onSearchSubmit()">
-        <div class="row row-cols-sm-2 row-cols-md-3 row-cols-lg-4">
-            <div class="col">
-                <div class="row">
-                    <label class="col-sm-4 col-form-label text-end">客户端</label>
-                    <div class="col-sm-8">
-                        <select class="form-select" name="clientId" dropdown-tag="client">
-                            <option value="">全部</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-            <div class="col">
-                <div class="row">
-                    <label class="col-sm-4 col-form-label text-end">隧道模式</label>
-                    <div class="col-sm-8">
-                        <select class="form-select" name="mode">
-                            <option value="">全部</option>
-                            <option value="1">TCP</option>
-                            <option value="2">UDP</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </form>
-</div>
-<div class="m-0">
-    <div id="list" class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-0">
+<form class="panel filter-bar" onchange="onSearchSubmit()" onsubmit="return false">
+    <div class="filter-item">
+        <label for="fClient">客户端</label>
+        <select class="form-select" id="fClient" name="clientId" dropdown-tag="client">
+            <option value="">全部</option>
+        </select>
     </div>
-</div>
+    <div class="filter-item">
+        <label for="fMode">隧道模式</label>
+        <select class="form-select" id="fMode" name="mode">
+            <option value="">全部</option>
+            <option value="1">TCP</option>
+            <option value="2">UDP</option>
+        </select>
+    </div>
+    <span class="filter-count" id="listCount"></span>
+</form>
+<div id="list" class="card-grid"></div>
 <script>
     let dataList = []
     $(() => {
@@ -45,7 +31,7 @@
         //客户端ID
         const clientId = getParam("clientId")
         if (clientId.length > 0) {
-            addNavBtn("添加", () => {
+            addNavBtn("添加隧道", () => {
                 window.location.href = "/channel_edit.html?clientId=" + clientId
             });
         }
@@ -88,7 +74,7 @@
     function fillData() {
         const $list = $("#list").empty()
         const searchData = getSearchData()
-        dataList.filter(it=>{
+        const list = dataList.filter(it=>{
             if (searchData.clientId && it.clientId != searchData.clientId){
                 return false
             }
@@ -96,29 +82,53 @@
                 return false
             }
             return true
-        }).forEach(item => {
+        })
+        const running = list.filter(it => it.isEnabled && !it.error).length
+        $("#listCount").text(`共 ${list.length} 条隧道 · ${running} 条正在监听`)
+
+        //标题上方显示当前客户端
+        const clientName = searchData.clientId ? $("#fClient option:selected").text() : ""
+        setPageSub(clientName ? "客户端 / " + clientName : "客户端 / 全部")
+        if (list.length === 0) {
+            $list.append(`<div class="empty-state">没有符合条件的隧道。${getParam("clientId") ? "点击右上角“添加隧道”新建一条。" : "在客户端列表里点“隧道”进入某个客户端后可以添加。"}</div>`)
+        }
+        list.forEach(item => {
+            let state = ["on", "监听中"]
+            if (!item.isEnabled) {
+                state = ["off", "已停用"]
+            } else if (item.error) {
+                state = ["err", "异常"]
+            }
+            const udp = item.mode !== 1
             $list.append(`
-                <div class="col px-0 pb-3 px-3">
-                    <div class="bg-white rounded p-2 position-relative">
-                        <div class="text-center fs-5"><span>${item.name}</span></div>
-                        <div>客户端:<span>${item.clientName}</span></div>
-                        <div>模式:<span>${item.mode === 1 ? "TCP" : "UDP"}</span></div>
-                        <div>端口:<span>${item.serverPort ?? "仅域名"}</span> ⇒ <span>${item.targetPort}</span></div>
-                        <div>入网:<span>${item.inLen}</span> &nbsp;&nbsp;出网<span>${item.outLen}</span></div>
-                        <div class="text-danger" style="${item.error ? "" : "display: none"}">${item.error ?? ""}</div>
-                        <div class="text-end">
-                            <button class="btn btn-sm btn-outline-danger" onclick="onToggleEnableClick(${item.id})">
+                <article class="np-card ${state[0]}">
+                    <div class="stripe"></div>
+                    <div class="card-top">
+                        <div class="d-flex align-items-center gap-2" style="min-width: 0">
+                            <h2 class="card-title"><a href="/channel_edit.html?clientId=${item.clientId}&id=${item.id}">${item.name}</a></h2>
+                            <span class="badge-mode ${udp ? "udp" : ""}">${udp ? "UDP" : "TCP"}</span>
+                        </div>
+                        <span class="state ${state[0]}"><span class="dot ${state[0]}"></span>${state[1]}</span>
+                    </div>
+                    <div class="mapping"><span class="from">${item.serverPort != null ? ":" + item.serverPort : "仅域名"}</span><span class="arrow">→</span><span>${item.targetPort}</span></div>
+                    <div class="kv-grid">
+                        <div class="kv"><span class="k">入网</span><span class="v">${item.inLen}</span></div>
+                        <div class="kv"><span class="k">出网</span><span class="v">${item.outLen}</span></div>
+                    </div>
+                    ${item.error ? `<div class="card-error">${item.error}</div>` : ""}
+                    <div class="card-foot">
+                        <span class="meta"><i class="bi bi-pc-display me-1"></i>客户端：${item.clientName}</span>
+                        <div class="actions">
+                            <button type="button" class="ibtn" onclick="onToggleEnableClick(${item.id})" aria-label="${item.isEnabled ? "停用" : "启用"}" title="${item.isEnabled ? "停用" : "启用"}">
                                 <i class="bi ${item.isEnabled ? "bi-pause-fill" : "bi-play-fill"}"></i>
                             </button>
-                            <button class="btn btn-sm btn-outline-danger" onclick="onDeleteClick(${item.id})">
-                                <i class="bi bi-trash3"></i></button>
-                            <a class="btn btn-sm btn-outline-primary"
-                               href="/channel_edit.html?clientId=${item.clientId}&id=${item.id}"><i
-                                    class="bi bi-pencil-square"></i>
-                            </a>
+                            <button type="button" class="ibtn danger" onclick="onDeleteClick(${item.id})" aria-label="删除" title="删除">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                            <a class="ibtn accent" href="/channel_edit.html?clientId=${item.clientId}&id=${item.id}" aria-label="编辑" title="编辑"><i class="bi bi-pencil-square"></i></a>
                         </div>
                     </div>
-                </div>
+                </article>
             `)
         })
     }

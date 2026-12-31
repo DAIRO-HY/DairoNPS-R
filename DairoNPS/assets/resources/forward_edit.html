@@ -1,5 +1,5 @@
 ﻿<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="dark">
 <head>
     {{template include/head}}
     <title>数据转发编辑/添加</title>
@@ -8,7 +8,7 @@
 {{template include/top-bar}}
 {{template include/data_len_chart}}
 {{template include/speed_chart}}
-<div class="m-3 p-2 bg-white rounded">
+<div class="m-3 panel form-panel">
     <form action="/api/forward/edit">
         <input type="hidden" name="id" value="0">
         <div class="row row-cols-1 row-cols-sm-2">

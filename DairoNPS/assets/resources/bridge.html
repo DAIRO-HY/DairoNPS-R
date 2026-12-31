@@ -1,12 +1,12 @@
 ﻿<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="dark">
 <head>
     {{template include/head}}
     <title>桥接列表</title>
 </head>
 <body>
 {{template include/top-bar}}
-<div class="m-3 p-2 bg-white rounded" style="display: none">
+<div class="m-3 p-2 panel" style="display: none">
     <form onchange="loadData()" action="/bridge_list/load_data">
         <div class="row row-cols-sm-2 row-cols-md-3 row-cols-lg-4">
             <div class="col">
@@ -47,7 +47,8 @@
         </div>
     </form>
 </div>
-<div class="m-3 p-2 bg-white rounded">
+<div class="m-3 panel px-3 py-2">
+    <div class="table-responsive">
     <table class="table table-hover">
         <thead>
         <tr>
@@ -65,6 +66,7 @@
 
         </tbody>
     </table>
+    </div>
 </div>
 <script>
     $(function () {
@@ -77,6 +79,7 @@
     function init() {
         $("#tbody").empty()
         let flag = getParam("flag")
+        setPageSub(flag === "forward" ? "端口转发的连接" : flag === "nps" ? "隧道的连接" : "全部连接")
         $("form").ajaxByForm("/api/bridge/list?value=" + flag).success(data => {
             fillData(data)
         }).get()
@@ -84,17 +87,20 @@
 
     function fillData(data) {
         const $tbody = $("#tbody")
+        if (data.length === 0) {
+            $tbody.append(`<tr><td colspan="8" class="text-center text-secondary py-5">当前没有活动的桥接连接</td></tr>`)
+        }
         data.forEach(item=>{
             $tbody.append(`
                 <tr>
-                    <td>${item.tag}</td>
+                    <td class="font-monospace text-secondary">${item.tag}</td>
                     <td>${item.name}</td>
-                    <td>${item.mode}</td>
-                    <td>${item.inLen}/${item.outLen}</td>
-                    <td>${item.ip}</td>
-                    <td>${item.aliveTime}</td>
-                    <td>${item.idleTime}</td>
-                    <td><button class="btn btn-link" onclick="onBrokenClick(${item.tag})" type="button">中断</button></td>
+                    <td><span class="badge-mode ${String(item.mode).toUpperCase().includes("UDP") ? "udp" : ""}">${item.mode}</span></td>
+                    <td class="font-monospace text-nowrap"><span style="color: var(--np-cyan)">${item.inLen}</span> / <span style="color: var(--np-purple)">${item.outLen}</span></td>
+                    <td class="font-monospace">${item.ip}</td>
+                    <td class="font-monospace">${item.aliveTime}</td>
+                    <td class="font-monospace">${item.idleTime}</td>
+                    <td><button class="btn btn-sm btn-outline-danger" onclick="onBrokenClick(${item.tag})" type="button">中断</button></td>
                 </tr>`)
         })
     }

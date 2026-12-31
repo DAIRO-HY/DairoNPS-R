@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="dark">
 <head>
     {{template include/head}}
     <title>隧道编辑/添加</title>
@@ -8,7 +8,7 @@
 {{template include/top-bar}}
 {{template include/data_len_chart}}
 {{template include/speed_chart}}
-<div class="m-3 p-2 bg-white rounded">
+<div class="m-3 panel form-panel">
     <form action="/api/channel/edit">
         <input type="hidden" name="clientId">
         <input type="hidden" name="id" value="0">

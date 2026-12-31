@@ -51,7 +51,7 @@ Date.prototype.format = function (pattern = "yyyy-MM-dd hh:mm:ss") {
 $(function () {
     initGlobelData()
     initDropdown()
-    if ($(".navbar").length > 0) {
+    if ($(".app-sidebar").length > 0) {
         initTopBar();
     }
 });
@@ -129,6 +129,9 @@ function initGlobelData(){
             $("#restartDiv").hide();
         }
         
+        if (data.version) {
+            $("#appVersion").text("v" + data.version)
+        }
         if(data.isRestarting){
             $("#restartingDiv").show();
         } else {
@@ -144,7 +147,42 @@ function onRestartClick(){
     if (!confirm("重启可能需要花几秒的时间，确定重启?")) {
         return
     }
-    $.ajaxByData("/common/restart").sync().success(data=>{
+    $.ajaxByData("/api/common/restart").sync().success(data=>{
         initGlobelData()
     }).put()
+}
+/**
+ * 图表配色（深色主题）
+ */
+const CHART_IN_COLOR = "#22D3EE"
+const CHART_OUT_COLOR = "#A78BFA"
+if (window.Chart) {
+    Chart.defaults.color = "#93A4BD"
+    Chart.defaults.borderColor = "#16263D"
+    Chart.defaults.font.family = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+    Chart.defaults.font.size = 11
+    Chart.defaults.plugins.legend.display = false
+    Chart.defaults.plugins.tooltip.backgroundColor = "rgba(10,20,36,.95)"
+    Chart.defaults.plugins.tooltip.borderColor = "#24395A"
+    Chart.defaults.plugins.tooltip.borderWidth = 1
+    Chart.defaults.plugins.tooltip.titleColor = "#E6EDF7"
+    Chart.defaults.plugins.tooltip.bodyColor = "#E6EDF7"
+    Chart.defaults.plugins.tooltip.padding = 10
+}
+
+/**
+ * 曲线下方的渐变填充
+ * @param color 线的颜色(#RRGGBB)
+ */
+function chartGradient(color) {
+    return (ctx) => {
+        const area = ctx.chart.chartArea
+        if (!area) {
+            return "transparent"
+        }
+        const g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom)
+        g.addColorStop(0, color + "59")
+        g.addColorStop(1, color + "00")
+        return g
+    }
 }

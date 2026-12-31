@@ -1,18 +1,15 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="dark">
 <head>
     {{template include/head}}
     <title>域名解析</title>
 </head>
 <body>
 {{template include/top-bar}}
-<div class="mx-0 mt-3">
-    <div id="list" class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-0">
-    </div>
-</div>
+<div id="list" class="card-grid"></div>
 <script>
     $(function () {
-        addNavBtn("添加", () => {
+        addNavBtn("添加域名解析", () => {
             window.location.href = "/domain_edit.html"
         })
         init()
@@ -46,57 +43,73 @@
     function fillData(data) {
         const $list = $("#list").empty()
         if (data.length === 0) {
-            $list.append(`<div class="col-12 text-center text-secondary py-5">还没有域名解析，点击右上角“添加”新建一条。</div>`)
+            $list.append(`<div class="empty-state">还没有域名解析，点击右上角“添加域名解析”新建一条。</div>`)
         }
         data.forEach(item => {
+            let level = 0 //0:正常 1:有警告 2:有错误
             const target = item.targets.map(it => {
-                const name = it.name ? `${it.typeName}:${it.name}` : it.typeName
+                const name = it.name ? `${it.typeName}：${it.name}` : it.typeName
                 if (it.state === 0) {
-                    return `<div class="ms-3">${name} <span class="text-success">正常</span></div>`
+                    return `<div class="d-flex align-items-center gap-2"><span class="dot on"></span><span class="text-truncate">${name}</span><span class="text-success ms-auto small text-nowrap">正常</span></div>`
                 }
-                const cls = it.state === 1 ? "text-warning" : "text-danger"
+                level = Math.max(level, it.state === 1 ? 1 : 2)
+                const cls = it.state === 1 ? "warn" : "err"
                 const state = ["", "故障", "不可用", ""][it.state]
-                return `<div class="ms-3">${name} <span class="${cls}">${state ? state + "：" : ""}${it.message ?? ""}</span></div>`
+                return `<div class="d-flex align-items-start gap-2"><span class="dot ${cls}" style="margin-top: 7px"></span><span class="text-truncate">${name}</span><span class="state ${cls} ms-auto small" style="white-space: normal; text-align: right">${state ? state + (it.message ? "：" : "") : ""}${it.message ?? ""}</span></div>`
             }).join("")
-            const lbMode = item.targets.length > 1 ? `(${LB_MODE_NAMES[item.lbMode] ?? ""})` : ""
+            const lbMode = item.targets.length > 1 ? ` · ${LB_MODE_NAMES[item.lbMode] ?? ""}` : ""
             const ports = []
             if (item.httpPort) {
-                ports.push("HTTP " + item.httpPort)
+                ports.push(`<span><span class="from">HTTP</span> ${item.httpPort}</span>`)
             }
             if (item.httpsPort) {
-                ports.push("HTTPS " + item.httpsPort + (item.forceHttps ? "(强制HTTPS)" : ""))
+                ports.push(`<span><span class="from">HTTPS</span> ${item.httpsPort}${item.forceHttps ? ' <span class="arrow">(强制HTTPS)</span>' : ""}</span>`)
             }
             let cert = ""
             if (item.certState === 1) {
-                cert = `<div>证书到期:<span>${item.certExpireAt}</span></div>`
+                cert = `<span class="meta" title="证书到期时间：${item.certExpireAt}"><i class="bi bi-shield-check me-1 text-success"></i>证书 ${item.certExpireAt.slice(0, 10)} 到期</span>`
             } else if (item.certState === 2) {
-                cert = `<div>证书到期:<span class="text-warning fw-bold">${item.certExpireAt}(即将到期)</span></div>`
+                level = Math.max(level, 1)
+                cert = `<span class="meta text-warning" title="证书到期时间：${item.certExpireAt}"><i class="bi bi-shield-exclamation me-1"></i>证书即将到期 ${item.certExpireAt.slice(0, 10)}</span>`
             } else if (item.certState === 3) {
-                cert = `<div>证书到期:<span class="text-danger fw-bold">${item.certExpireAt}(已过期)</span></div>`
+                level = Math.max(level, 2)
+                cert = `<span class="meta text-danger" title="证书到期时间：${item.certExpireAt}"><i class="bi bi-shield-x me-1"></i>证书已过期 ${item.certExpireAt.slice(0, 10)}</span>`
+            } else {
+                cert = `<span class="meta"><i class="bi bi-unlock me-1"></i>未配置证书</span>`
+            }
+            if (item.error) {
+                level = 2
+            }
+            let state = [["on", "正常"], ["warn", "需注意"], ["err", "异常"]][level]
+            if (!item.isEnabled) {
+                state = ["off", "已停用"]
             }
             $list.append(`
-            <div class="col px-0 pb-3 px-3">
-                <div class="bg-white rounded p-2 position-relative">
-                    <div class="text-center fs-5 text-break"><a href="${visitUrl(item)}" target="_blank" class="text-decoration-none">${item.domain}</a></div>
-                    <div>目标${lbMode}:</div>
+            <article class="np-card ${state[0]}">
+                <div class="stripe"></div>
+                <div class="card-top">
+                    <h2 class="card-title"><a href="${visitUrl(item)}" target="_blank" rel="noopener" title="打开 ${item.domain}">${item.domain}<i class="bi bi-box-arrow-up-right ms-2 small text-secondary"></i></a></h2>
+                    <span class="state ${state[0]}"><span class="dot ${state[0]}"></span>${state[1]}</span>
+                </div>
+                <div class="mapping">${ports.join('<span class="arrow">·</span>') || '<span class="arrow">未设置端口</span>'}</div>
+                <div class="d-flex flex-column gap-1" style="font-size: 14px">
+                    <div class="small text-secondary">转发目标${lbMode}</div>
                     ${target}
-                    <div>端口:<span>${ports.join(" / ")}</span></div>
+                </div>
+                ${item.error ? `<div class="card-error">${item.error}</div>` : ""}
+                <div class="card-foot">
                     ${cert}
-                    <div class="text-secondary" style="${item.isEnabled ? "display: none" : ""}">已停用</div>
-                    <div class="text-danger" style="${item.error ? "" : "display: none"}">${item.error ?? ""}</div>
-                    <div class="text-end">
-                        <button class="btn btn-sm btn-outline-danger" onclick="onSetStateClick(${item.id})">
+                    <div class="actions">
+                        <button type="button" class="ibtn" onclick="onSetStateClick(${item.id})" aria-label="${item.isEnabled ? "停用" : "启用"}" title="${item.isEnabled ? "停用" : "启用"}">
                             <i class="bi ${item.isEnabled ? "bi-pause-fill" : "bi-play-fill"}"></i>
                         </button>
-                        <button class="btn btn-sm btn-outline-danger" onclick="onDeleteClick(${item.id})">
+                        <button type="button" class="ibtn danger" onclick="onDeleteClick(${item.id})" aria-label="删除" title="删除">
                             <i class="bi bi-trash3"></i>
                         </button>
-                        <a class="btn btn-sm btn-outline-primary" href="/domain_edit.html?id=${item.id}">
-                           <i class="bi bi-pencil-square"></i>
-                        </a>
+                        <a class="ibtn accent" href="/domain_edit.html?id=${item.id}" aria-label="编辑" title="编辑"><i class="bi bi-pencil-square"></i></a>
                     </div>
                 </div>
-            </div>
+            </article>
           `)
         })
     }

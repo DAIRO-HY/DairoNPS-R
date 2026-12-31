@@ -1,6 +1,13 @@
-<div id="speedChatDiv" class="px-3 mt-3" style="width: 100%;height: 200px;display: none;">
-    <canvas id="speedChartCanvas" class="bg-white rounded" style="width: 100%;height: 100%;">
-    </canvas>
+<div id="speedChatDiv" class="chart-wrap" style="display: none;">
+    <section class="panel chart-card">
+        <div class="chart-head">
+            <div class="chart-title"><h2>实时网速</h2><span class="unit" id="speedUnit">B/s</span></div>
+            <div class="d-flex gap-3"><span class="legend"><i style="background: #22D3EE"></i>入网</span><span class="legend"><i style="background: #A78BFA"></i>出网</span></div>
+        </div>
+        <div style="position: relative; width: 100%; height: 200px;">
+            <canvas id="speedChartCanvas"></canvas>
+        </div>
+    </section>
 </div>
 <script>
 
@@ -75,19 +82,23 @@
                 {
                     label: '入网网速',
                     data: Array(SPEED_CHART_COUNT).fill(NaN),
-                    pointRadius: 1,//小圆点大小
+                    pointRadius: 0,//小圆点大小
+                    pointHoverRadius: 3,
                     borderWidth: 2,//线粗细
-                    borderColor: "#22ff00",
-                    fill: false,
+                    borderColor: CHART_IN_COLOR,
+                    backgroundColor: chartGradient(CHART_IN_COLOR),
+                    fill: true,
                     // cubicInterpolationMode: 'monotone',
                     tension: 0.4//线条贝塞尔曲线的张力，0：代表折线   1：代表非常圆滑
                 }, {
                     label: '出网网速',
                     data: Array(SPEED_CHART_COUNT).fill(NaN),
-                    pointRadius: 1,//小圆点大小
+                    pointRadius: 0,//小圆点大小
+                    pointHoverRadius: 3,
                     borderWidth: 2,//线粗细
-                    borderColor: "#ff0000",
-                    fill: false,
+                    borderColor: CHART_OUT_COLOR,
+                    backgroundColor: chartGradient(CHART_OUT_COLOR),
+                    fill: true,
                     tension: 0.4//线条贝塞尔曲线的张力，0：代表折线   1：代表非常圆滑
                 }
             ]
@@ -114,18 +125,15 @@
                 },
                 scales: {
                     x: {
-                        display: true,
-                        title: {
-                            display: true
-                        }
+                        display: false
                     },
                     y: {
                         display: true,
                         title: {
-                            display: true,
-                            text: '网速(MB/S)'
+                            display: false
                         },
-                        suggestedMin: 0,
+                        min: 0,
+                        suggestedMax: 1,
                         //suggestedMax: 200
                     }
                 }
@@ -196,12 +204,12 @@
         let rate = 1
         if (maxSpeed >= 1024 * 1024) {
             rate = 1024 * 1024
-            speedChart.options.scales.y.title.text = "MB/S"
+            $("#speedUnit").text("MB/s")
         } else if (maxSpeed >= 1024) {
             rate = 1024
-            speedChart.options.scales.y.title.text = "KB/S"
+            $("#speedUnit").text("KB/s")
         } else {
-            speedChart.options.scales.y.title.text = "B/S"
+            $("#speedUnit").text("B/s")
         }
 
         //入网网速
