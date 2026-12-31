@@ -39,6 +39,10 @@ pub struct ChannelEdit {
 
     /// 服务端端口,TCP隧道可以不填(只通过域名访问)
     pub server_port: Option<String>,
+
+    // 目标端口,格式: 80 或 127.0.0.1:80
+    // 发给客户端的桥接头部里用一个字节表示长度,所以不能太长
+    #[validate(length(min = 1, max = 200, message = "目标端口不能为空;长度不能超过200位"))]
     pub target_port: String,
 
     pub remark: Option<String>,
@@ -60,6 +64,10 @@ pub struct ForwardEdit {
 
     /// 服务端端口,TCP端口转发可以不填(只通过域名访问)
     pub server_port: Option<String>,
+
+    // 目标端口,格式: 80 或 127.0.0.1:80
+    // 发给客户端的桥接头部里用一个字节表示长度,所以不能太长
+    #[validate(length(min = 1, max = 200, message = "目标端口不能为空;长度不能超过200位"))]
     pub target_port: String,
 
     pub remark: Option<String>,

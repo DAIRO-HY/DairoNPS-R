@@ -25,6 +25,15 @@ impl BizError {
         }
     }
 
+    /// 没有权限(例如跨站请求)
+    pub fn forbidden(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            body: msg.into(),
+            is_json: false,
+        }
+    }
+
     /// 未登录或登录已过期
     pub fn unauthorized() -> Self {
         Self {
@@ -49,7 +58,8 @@ impl BizError {
             .into_iter()
             .map(|(field, errs)| {
                 (
-                    field.to_string(),
+                    //前端输入框的name是驼峰写法(targetPort),Rust字段名是下划线写法(target_port)
+                    to_camel_case(&field),
                     errs.iter()
                         .filter_map(|err| err.message.as_ref().map(|it| it.to_string()))
                         .collect::<Vec<_>>(),
@@ -98,4 +108,21 @@ impl IntoErrorResponse for BizError {
         };
         vec![("content-type", content_type.to_string())]
     }
+}
+
+/// 下划线写法转驼峰写法: target_port → targetPort
+fn to_camel_case(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut upper = false;
+    for c in name.chars() {
+        if c == '_' {
+            upper = true;
+        } else if upper {
+            out.extend(c.to_uppercase());
+            upper = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }

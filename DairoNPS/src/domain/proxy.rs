@@ -15,7 +15,7 @@ use hyper::body::{Body as _, Incoming};
 use hyper::client::conn::http1::SendRequest;
 use hyper::header::{HeaderMap, HeaderName, HeaderValue, CONNECTION, HOST, LOCATION, UPGRADE};
 use hyper::service::service_fn;
-use hyper::{Request, Response, StatusCode, Version};
+use hyper::{Method, Request, Response, StatusCode, Version};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use lib_np_common::data_io_len::AtomicDataIOLen;
 use lib_np_common::time_util;
@@ -215,9 +215,13 @@ async fn handle(conn: &Conn, mut req: Request<Incoming>) -> Response<Body> {
         parts.uri = hyper::Uri::from(path);
     }
 
-    //没有请求体的请求,目标没有响应时可以换一个目标重新发送;有请求体的请求已经发出去的数据无法重发
-    let retryable = body.is_end_stream();
+    //请求已经发给目标后失败了,目标可能已经处理过这个请求,只有幂等(重复执行没有副作用)且没有请求体的请求才能重新发送
+    //POST、DELETE等请求重发可能导致重复执行(例如重复下单),有请求体的请求已经发出去的数据也无法重发
+    let retryable = matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS) && body.is_end_stream();
     let mut body = Some(body);
+
+    //还没有发出去就失败了的请求(例如复用的连接刚好被目标关闭),任何请求都可以原样重新发送
+    let mut unsent: Option<Request<Body>> = None;
 
     let mut bound_lock = conn.bound.lock().await;
     if let Some(bound) = bound_lock.as_ref() {
@@ -233,25 +237,35 @@ async fn handle(conn: &Conn, mut req: Request<Incoming>) -> Response<Body> {
             return resp;
         }
         let bound = bound_lock.as_mut().unwrap();
-        let request_body = if retryable {
-            empty()
-        } else {
-            body.take().map(|it| it.boxed()).unwrap_or_else(empty)
+        let request = match unsent.take() {
+            Some(it) => it,
+            None => {
+                let request_body = if retryable {
+                    empty()
+                } else {
+                    body.take().map(|it| it.boxed()).unwrap_or_else(empty)
+                };
+                let mut request = Request::new(request_body);
+                *request.method_mut() = parts.method.clone();
+                *request.uri_mut() = parts.uri.clone();
+                *request.version_mut() = Version::HTTP_11;
+                *request.headers_mut() = if retryable { parts.headers.clone() } else { std::mem::take(&mut parts.headers) };
+                request
+            }
         };
-        let mut request = Request::new(request_body);
-        *request.method_mut() = parts.method.clone();
-        *request.uri_mut() = parts.uri.clone();
-        *request.version_mut() = Version::HTTP_11;
-        *request.headers_mut() = if retryable { parts.headers.clone() } else { std::mem::take(&mut parts.headers) };
-        let result = bound.sender.as_mut().unwrap().send_request(request).await;
+        let result = bound.sender.as_mut().unwrap().try_send_request(request).await;
         let mut resp = match result {
             Ok(it) => it,
-            Err(e) => {
-                let msg = format!("目标服务没有正确响应:{}", e);
+            Err(mut e) => {
+                let msg = format!("目标服务没有正确响应:{}", e.error());
+
+                //请求还没有发出去,可以原样重新发送
+                unsent = e.take_message();
+                let can_resend = retryable || unsent.is_some();
                 bound.sender = None;
                 if !bound.sender_fresh {
                     //复用的连接可能刚好被目标关闭了,重新连接同一个目标再试一次
-                    if retryable {
+                    if can_resend {
                         continue;
                     }
                     return page(StatusCode::BAD_GATEWAY, &msg);
@@ -260,14 +274,14 @@ async fn handle(conn: &Conn, mut req: Request<Incoming>) -> Response<Body> {
                 //刚建立的连接就失败了(例如隧道的内网服务没有启动),标记为故障,换一个目标
                 let target = bound.target.target;
                 let msg = if target.target_type == TARGET_CHANNEL {
-                    format!("隧道的内网服务{}没有响应，可能没有启动({})", bound.target.target_port, e)
+                    format!("隧道的内网服务{}没有响应，可能没有启动({})", bound.target.target_port, e.error())
                 } else {
                     msg
                 };
                 health::mark_down(&target, msg.clone());
                 attempts.failed(target, msg.clone());
                 *bound_lock = None;
-                if retryable {
+                if can_resend {
                     continue;
                 }
                 return page(StatusCode::BAD_GATEWAY, &msg);

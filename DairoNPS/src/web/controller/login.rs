@@ -50,7 +50,8 @@ pub async fn do_login(form: LoginForm) -> Result<Raw, BizError> {
     web::API_TOKEN.store(Arc::new(token.clone()));
 
     // 写入 Cookie，全站生效，HttpOnly防止 JS 读取（安全）
-    Ok(Raw::new("").header("set-cookie", format!("token={}; Path=/; HttpOnly", token)))
+    // SameSite=Strict: 其他网站发起的请求不会带上这个Cookie,防止跨站请求伪造(CSRF)
+    Ok(Raw::new("").header("set-cookie", format!("token={}; Path=/; HttpOnly; SameSite=Strict", token)))
 }
 
 /// 退出登录
