@@ -8,6 +8,9 @@
     </array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于将您局域网内的服务映射到NPS服务端</string>
+	<!-- 只使用标准加密算法(AES/HMAC),且不在法国分发,按App Store Connect加密问卷的结果无需提交出口合规文稿 -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>
