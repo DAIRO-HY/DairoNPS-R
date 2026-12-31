@@ -38,6 +38,9 @@ pub struct ChannelLive {
     /// 隧道模式 1:TCP 2:UDP
     pub mode: i64,
 
+    /// 目标端口(ip:端口),域名访问时用来连接目标
+    pub target_port: String,
+
     /// 当前流量总和
     pub data_len: AtomicDataIOLen,
 

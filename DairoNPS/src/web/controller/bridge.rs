@@ -54,7 +54,7 @@ pub async fn list(value: String) -> Vec<BridgeList> {
                     .get(&it.channel_id)
                     .map(String::to_string)
                     .unwrap_or_default(),
-                mode: if it.mode == 2 { "UDP" } else { "TCP" },
+                mode: mode_name(it.mode),
                 ip: it.ip.clone(),
                 in_len: it.data_len.load_in().data_size(),
                 out_len: it.data_len.load_out().data_size(),
@@ -90,7 +90,7 @@ pub async fn list(value: String) -> Vec<BridgeList> {
                     .get(&it.forward_id)
                     .map(String::to_string)
                     .unwrap_or_default(),
-                mode: if it.mode == 2 { "UDP" } else { "TCP" },
+                mode: mode_name(it.mode),
                 ip: it.ip.clone(),
                 in_len: it.data_len.load_in().data_size(),
                 out_len: it.data_len.load_out().data_size(),
@@ -218,5 +218,15 @@ pub mod model {
 
         // 一些备注信息,错误信息等
         pub remark: Option<String>,
+    }
+}
+
+/// 桥接模式的显示名称
+fn mode_name(mode: i64) -> &'static str {
+    match mode {
+        2 => "UDP",
+        3 => "HTTP",
+        4 => "HTTPS",
+        _ => "TCP",
     }
 }

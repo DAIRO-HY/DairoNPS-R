@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    {{template include/head}}
+    <title>域名解析编辑/添加</title>
+</head>
+<body>
+{{template include/top-bar}}
+<div class="m-3 p-2 bg-white rounded">
+    <form action="/api/domain/edit">
+        <input type="hidden" name="id" value="0">
+        <div class="row row-cols-1 row-cols-sm-2">
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">域名</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="domain" placeholder="例如 www.example.com" autocomplete="off">
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">转发目标</label>
+                    <div class="col-8">
+                        <div id="targetList"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="addTargetRow('')"><i class="bi bi-plus"></i> 添加目标</button>
+                        <div class="form-text">只能选择TCP模式的隧道或端口转发，可以选择多个，隧道和端口转发可以混选</div>
+                        <input type="hidden" name="targets">
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2" id="lbModeRow">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">负载均衡</label>
+                    <div class="col-8">
+                        <select class="form-select" name="lbMode" onchange="onLbModeChange()">
+                            <option value="1">随机</option>
+                            <option value="2">轮询</option>
+                            <option value="3">主备</option>
+                            <option value="4">IP哈希</option>
+                            <option value="5">最少连接</option>
+                        </select>
+                        <div class="form-text" id="lbModeTip"></div>
+                        <div class="form-text">连接失败的目标10秒内不再分配，10秒后再试，成功就恢复。按浏览器连接分配，同一个连接上的请求都去同一个目标。</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">HTTP端口</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="httpPort" placeholder="例如 80，不填表示不支持HTTP访问" autocomplete="off">
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">HTTPS端口</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="httpsPort" placeholder="例如 443，不填表示不支持HTTPS访问" autocomplete="off">
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2 https-only">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">强制HTTPS</label>
+                    <div class="col-8 pt-2">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="forceHttps" id="forceHttps" value="1">
+                            <label class="form-check-label" for="forceHttps">HTTP访问时自动跳转到HTTPS</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">启用状态</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="isEnabled" disabled>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 证书 -->
+        <div class="https-only row row-cols-1 row-cols-sm-2 mt-3 border-top pt-2">
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">证书</label>
+                    <div class="col-8">
+                        <input type="file" class="form-control form-control-sm mb-1" accept=".pem,.crt,.cer,.txt" onchange="onFileChange(this, 'certPem')">
+                        <textarea class="form-control font-monospace small" name="certPem" rows="6"
+                                  placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+                        <div id="certInfo" class="form-text text-success" style="display: none"></div>
+                        <div class="form-text">nginx用的证书文件，一般叫 fullchain.pem 或 xxx.crt/xxx.pem。可以选择文件，也可以直接粘贴文件内容</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">私钥</label>
+                    <div class="col-8">
+                        <input type="file" class="form-control form-control-sm mb-1" accept=".pem,.key,.txt" onchange="onFileChange(this, 'keyPem')">
+                        <textarea class="form-control font-monospace small" name="keyPem" rows="6"
+                                  placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+                        <div class="form-text">nginx用的私钥文件，一般叫 privkey.pem 或 xxx.key，不支持带密码的私钥</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 自定义请求头(占整行,标签宽度和上面两列布局里的标签对齐) -->
+        <div class="row mt-3 border-top pt-2">
+            <div class="col-12 mt-2">
+                <div class="row">
+                    <label class="col-4 col-sm-2 col-form-label text-end">自定义请求头</label>
+                    <div class="col-8 col-sm-10">
+                        <div id="headerList"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="addHeaderRow('', '')">
+                            <i class="bi bi-plus"></i> 添加请求头
+                        </button>
+                        <div class="form-text">
+                            和原请求头重名时（不区分大小写）使用这里的值；值留空表示删除这个请求头。值里可以使用变量，例如 $remote_addr，
+                            <a href="/domain_vars.html" target="_blank">查看可用变量和例子</a>。
+                            预览结果按当前浏览器的请求计算，客户端IP、端口等是示例值。
+                        </div>
+                        <input type="hidden" name="requestHeaders">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row row-cols-1 row-cols-sm-2 mt-3 border-top pt-2">
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">创建时间</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="createdAt" disabled>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">备注</label>
+                    <div class="col-8">
+                        <textarea class="form-control" name="remark"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div>
+            <div class="text-end mt-3">
+                <button type="button" class="btn btn-primary" onclick="onSubmitClick()">提交</button>
+            </div>
+        </div>
+    </form>
+</div>
+<script>
+    $(function () {
+        $("[name=httpsPort]").on("input", onHttpsPortChange)
+        $("[name=domain],[name=httpPort],[name=httpsPort]").on("input", () => $(".header-row").each((_, row) => previewHeader($(row))))
+        loadTargets(() => getDetail())
+    })
+
+    /**
+     * 可以选择的转发目标
+     */
+    let targetOptions = []
+
+    /**
+     * 获取可以选择的转发目标
+     */
+    function loadTargets(done) {
+        $.ajaxByData("/api/domain/targets").success(data => {
+            targetOptions = data
+            done()
+        }).get()
+    }
+
+    /**
+     * 负载均衡模式说明
+     */
+    const LB_MODE_TIPS = {
+        "1": "随机选择一个目标。",
+        "2": "按列表顺序一个接一个分配。",
+        "3": "总是使用列表里第一个可用的目标，它故障时按顺序使用后面的目标，恢复后切回。",
+        "4": "同一个访问者IP总是分到同一个目标，适合登录状态保存在目标服务内存里的网站。",
+        "5": "分给当前连接数最少的目标，适合WebSocket、下载等长连接。"
+    }
+
+    function onLbModeChange() {
+        $("#lbModeTip").text(LB_MODE_TIPS[$("[name=lbMode]").val()] || "")
+        refreshTargetRows()
+    }
+
+    /**
+     * 添加一行转发目标
+     * @param value 格式: 目标类型-目标ID
+     */
+    function addTargetRow(value) {
+        const $row = $(`
+            <div class="target-row input-group mb-1">
+                <span class="input-group-text target-index"></span>
+                <select class="form-select target-select"></select>
+                <button type="button" class="btn btn-outline-secondary target-up" title="上移"><i class="bi bi-arrow-up"></i></button>
+                <button type="button" class="btn btn-outline-danger target-remove" title="删除"><i class="bi bi-trash3"></i></button>
+            </div>`)
+        const $select = $row.find("select")
+        $select.append(`<option value="">请选择</option>`)
+        targetOptions.forEach(it => $select.append($("<option>").val(it.value).text(it.name)))
+        if (value && $select.find(`option[value="${value}"]`).length === 0) {
+            //原来的目标已被删除或者不是TCP模式了
+            $select.append($("<option>").val(value).text("(原目标已被删除或不是TCP模式，请重新选择)"))
+        }
+        $select.val(value)
+        $row.find(".target-up").on("click", () => {
+            $row.prev(".target-row").before($row)
+            refreshTargetRows()
+        })
+        $row.find(".target-remove").on("click", () => {
+            $row.remove()
+            refreshTargetRows()
+        })
+        $("#targetList").append($row)
+        refreshTargetRows()
+    }
+
+    /**
+     * 刷新目标序号,只有一个目标时不显示负载均衡
+     */
+    function refreshTargetRows() {
+        const $rows = $(".target-row")
+        $rows.each((i, row) => {
+            $(row).find(".target-index").text(i === 0 && $rows.length > 1 && $("[name=lbMode]").val() === "3" ? "主" : i + 1)
+            $(row).find(".target-up").prop("disabled", i === 0)
+            $(row).find(".target-remove").prop("disabled", $rows.length === 1)
+        })
+        if ($rows.length > 1) {
+            $("#lbModeRow").show()
+        } else {
+            $("#lbModeRow").hide()
+        }
+    }
+
+    /**
+     * 获取初始数据
+     */
+    function getDetail() {
+        const id = getParam("id", "0")
+        $.ajaxByData("/api/domain/detail?id=" + id)
+            .success(data => {
+                $("form").bindValue(data)
+                $("[name=lbMode]").val(String(data.lbMode))
+                onLbModeChange()
+                $("#targetList").empty()
+                const targets = JSON.parse(data.targets || "[]")
+                if (targets.length === 0) {
+                    targets.push("")
+                }
+                targets.forEach(it => addTargetRow(it))
+
+                //bindValue不支持复选框,这里单独设置
+                $("#forceHttps").val("1").prop("checked", data.forceHttps === "1")
+                if (data.hasCert) {
+                    $("#certInfo").show().text(`已上传证书，包含的域名：${data.certNames}，到期时间：${data.certExpireAt}。不重新上传时继续使用这个证书。`)
+                    $("[name=certPem]").attr("placeholder", "已上传证书，不填表示继续使用")
+                    $("[name=keyPem]").attr("placeholder", "已上传私钥，不填表示继续使用")
+                }
+                $("#headerList").empty()
+                JSON.parse(data.requestHeaders || "[]").forEach(it => addHeaderRow(it.name, it.value))
+                onHttpsPortChange()
+            }).get()
+    }
+
+    /**
+     * 填写了HTTPS端口时才显示证书和强制HTTPS
+     */
+    function onHttpsPortChange() {
+        if ($("[name=httpsPort]").val().trim() === "") {
+            $(".https-only").hide()
+        } else {
+            $(".https-only").show()
+        }
+    }
+
+    /**
+     * 选择证书文件后,读取文件内容
+     */
+    function onFileChange(input, name) {
+        const file = input.files[0]
+        if (!file) {
+            return
+        }
+        const reader = new FileReader()
+        reader.onload = () => $(`[name=${name}]`).val(reader.result)
+        reader.readAsText(file)
+    }
+
+    /**
+     * 添加一行请求头
+     */
+    function addHeaderRow(name, value) {
+        const $row = $(`
+            <div class="header-row mb-2">
+                <div class="input-group">
+                    <input type="text" class="form-control header-name" style="max-width: 30%" placeholder="名称，例如 Host" autocomplete="off">
+                    <input type="text" class="form-control header-value" placeholder="值，留空表示删除这个请求头" autocomplete="off">
+                    <button type="button" class="btn btn-outline-danger" title="删除"><i class="bi bi-trash3"></i></button>
+                </div>
+                <div class="form-text mt-0 text-break header-preview"></div>
+            </div>`)
+        $row.find(".header-name").val(name)
+        $row.find(".header-name").on("input", () => schedulePreview($row))
+        $row.find(".header-value").val(value).on("input", () => schedulePreview($row))
+        $row.find("button").on("click", () => $row.remove())
+        $("#headerList").append($row)
+        previewHeader($row)
+    }
+
+    /**
+     * 输入停止300毫秒后再预览,避免每输入一个字都请求一次
+     */
+    function schedulePreview($row) {
+        clearTimeout($row.data("timer"))
+        $row.data("timer", setTimeout(() => previewHeader($row), 300))
+    }
+
+    /**
+     * 预览替换变量后的结果
+     */
+    function previewHeader($row) {
+        const value = $row.find(".header-value").val()
+        const httpsPort = $("[name=httpsPort]").val().trim()
+        const httpPort = $("[name=httpPort]").val().trim()
+        const isHttps = httpsPort !== ""
+        const param = $.param({
+            name: $row.find(".header-name").val(),
+            value,
+            domain: $("[name=domain]").val(),
+            isHttps,
+            port: (isHttps ? httpsPort : httpPort) || (isHttps ? 443 : 80)
+        })
+        $.get("/api/domain/preview_header?" + param, data => {
+            const $preview = $row.find(".header-preview")
+            if (data.error) {
+                $preview.removeClass("text-secondary").addClass("text-danger").text(data.error)
+            } else {
+                $preview.removeClass("text-danger").addClass("text-secondary").text("预览：" + data.value)
+            }
+        }, "json")
+    }
+
+    /**
+     * 表单提交点击事件
+     */
+    function onSubmitClick() {
+        const headers = []
+        $(".header-row").each((_, row) => {
+            const $row = $(row)
+            headers.push({name: $row.find(".header-name").val(), value: $row.find(".header-value").val()})
+        })
+        $("[name=requestHeaders]").val(JSON.stringify(headers))
+        const targets = []
+        $(".target-select").each((_, select) => {
+            const value = $(select).val()
+            if (value) {
+                const [type, id] = value.split("-").map(Number)
+                targets.push({type, id})
+            }
+        })
+        $("[name=targets]").val(JSON.stringify(targets))
+        $("form").ajaxByForm().success(() => {
+            window.location = "/domain_list.html"
+        }).post()
+    }
+</script>
+</body>
+</html>

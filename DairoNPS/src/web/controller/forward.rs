@@ -96,7 +96,7 @@ pub async fn edit(form: form::ForwardEdit) -> Result<(), BizError> {
     forward.id = form.id;
     forward.name = form.name;
     forward.mode = form.mode;
-    forward.server_port = form.server_port;
+    forward.server_port = form::parse_port(&form.server_port, "serverPort")?;
     forward.target_port = form.target_port;
     forward.remark = form.remark;
 
@@ -186,7 +186,7 @@ pub mod model {
         pub id: i64,
         pub name: String,
         pub mode: i64,
-        pub server_port: i64,
+        pub server_port: Option<i64>,
         pub target_port: String,
         pub is_enabled: bool,
         pub in_len: String,
@@ -200,7 +200,7 @@ pub mod model {
         pub id: i64,
         pub name: String,
         pub mode: i64,
-        pub server_port: i64,
+        pub server_port: Option<i64>,
         pub target_port: String,
         pub remark: Option<String>,
         pub created_at: String,

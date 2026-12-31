@@ -43,6 +43,7 @@ async fn spawn_start(forward: Forward) {
         forward_id,
         forward::ForwardLive {
             mode: forward.mode,
+            target_port: forward::udp_accept::full_target_addr(&forward.target_port),
             closer: closer.clone(),
             data_len: data_len.clone(),
             start_len: DataIOLen::from(forward.in_len, forward.out_len),
@@ -83,7 +84,14 @@ async fn start(
     data_len: AtomicDataIOLen,
     bridge_count: Arc<AtomicUsize>,
 ) -> Result<(), NpsError> {
-    let tcp_listener = match TcpListener::bind(format!("0.0.0.0:{}", forward.server_port)).await {
+    let Some(server_port) = forward.server_port else {
+        //没有填写服务端端口,这个端口转发只通过域名访问,不监听端口
+        //这里一直等待,直到端口转发被关闭(域名访问时需要用到监听信息里的流量统计和关闭通知)
+        forward_dao::clear_error(&mut lib_db::get_context(), forward.id).await?;
+        std::future::pending::<()>().await;
+        return Ok(());
+    };
+    let tcp_listener = match TcpListener::bind(format!("0.0.0.0:{}", server_port)).await {
         Ok(v) => v,
         Err(e) => {
             forward_dao::set_error(&mut lib_db::get_context(), forward.id, format!("监听端口失败:{:?}", e)).await?;

@@ -124,7 +124,7 @@ pub async fn edit(form: form::ChannelEdit) -> Result<(), BizError> {
     channel.client_id = form.client_id;
     channel.name = form.name;
     channel.mode = form.mode;
-    channel.server_port = form.server_port;
+    channel.server_port = form::parse_port(&form.server_port, "serverPort")?;
     channel.target_port = form.target_port;
     channel.remark = form.remark;
     channel.version = form.version;
@@ -239,7 +239,7 @@ pub mod model {
         pub client_name: String,
         pub name: String,
         pub mode: i64,
-        pub server_port: i64,
+        pub server_port: Option<i64>,
         pub target_port: String,
         pub is_enabled: bool,
         pub in_len: String,
@@ -255,7 +255,7 @@ pub mod model {
         pub client_name: String,
         pub name: String,
         pub mode: i64,
-        pub server_port: i64,
+        pub server_port: Option<i64>,
         pub target_port: String,
         pub remark: Option<String>,
         pub created_at: String,

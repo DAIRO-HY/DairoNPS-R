@@ -243,6 +243,98 @@ impl<W: AsyncWrite + Unpin> CipherWriter<W> {
     }
 }
 
+/// 双向加密的连接: 读到的数据立即解密,写入的数据加密后再发送
+/// 可以当作普通连接使用(例如交给hyper收发HTTP请求)
+pub struct CipherStream<S> {
+    inner: S,
+
+    /// 解密读到的数据
+    read_cipher: Cipher,
+
+    /// 加密要写入的数据
+    write_cipher: Cipher,
+
+    /// 已经加密、还没写完的数据
+    /// CTR模式下加密就会推进密钥流,所以加密后的数据必须全部写出去,不能因为对方暂时写不进去就丢掉
+    write_buf: Vec<u8>,
+
+    /// write_buf中已经写出去的位置
+    write_pos: usize,
+}
+
+/// 每次最多加密多少字节,避免一次性复制太大的数据
+const CIPHER_STREAM_CHUNK: usize = 16 * 1024;
+
+impl<S> CipherStream<S> {
+    pub fn new(inner: S, read_cipher: Cipher, write_cipher: Cipher) -> Self {
+        Self {
+            inner,
+            read_cipher,
+            write_cipher,
+            write_buf: Vec::new(),
+            write_pos: 0,
+        }
+    }
+}
+
+impl<S: AsyncWrite + Unpin> CipherStream<S> {
+    /// 把已经加密的数据全部写出去
+    fn poll_drain(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        while self.write_pos < self.write_buf.len() {
+            let n = ready!(Pin::new(&mut self.inner).poll_write(cx, &self.write_buf[self.write_pos..]))?;
+            if n == 0 {
+                return Poll::Ready(Err(io::ErrorKind::WriteZero.into()));
+            }
+            self.write_pos += n;
+        }
+        self.write_buf.clear();
+        self.write_pos = 0;
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for CipherStream<S> {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        let this = &mut *self;
+        let start = buf.filled().len();
+        ready!(Pin::new(&mut this.inner).poll_read(cx, buf))?;
+
+        //只解密本次新读到的数据
+        this.read_cipher.apply_keystream(&mut buf.filled_mut()[start..]);
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for CipherStream<S> {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        let this = &mut *self;
+
+        //上一次加密的数据没写完之前,不能接收新数据
+        ready!(this.poll_drain(cx))?;
+        let n = buf.len().min(CIPHER_STREAM_CHUNK);
+        this.write_buf.extend_from_slice(&buf[..n]);
+        this.write_cipher.apply_keystream(&mut this.write_buf);
+
+        //数据已经加密保存,尽量马上写出去,写不完的部分在下次写入或flush时继续写
+        if let Poll::Ready(Err(e)) = this.poll_drain(cx) {
+            return Poll::Ready(Err(e));
+        }
+        Poll::Ready(Ok(n))
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = &mut *self;
+        ready!(this.poll_drain(cx))?;
+        Pin::new(&mut this.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = &mut *self;
+        ready!(this.poll_drain(cx))?;
+        Pin::new(&mut this.inner).poll_shutdown(cx)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,5 +458,34 @@ mod tests {
         let mut s = [0u8; 5];
         r.read_exact(&mut s).await.unwrap();
         assert_eq!(&s, b"hello");
+    }
+
+    #[tokio::test]
+    async fn cipher_stream_roundtrip() {
+        let master = derive_master(KEY, &random_nonce(), &random_nonce());
+        let keys = || conn_keys(&master, &[7u8; NONCE_LEN]);
+
+        //模拟NPS与NPC: 一端用CipherStream,另一端用原来的读写方式,确认两边的密钥流位置一致
+        let (a, b) = tokio::io::duplex(1000);
+        let k = keys();
+        let mut stream = CipherStream::new(a, k.cipher.c2s, k.cipher.s2c);
+        let data: Vec<u8> = (0..100_000u32).map(|it| (it % 251) as u8).collect();
+        let send = data.clone();
+        let writer = tokio::spawn(async move {
+            stream.write_all(&send).await.unwrap();
+            stream.flush().await.unwrap();
+            let mut reply = vec![0u8; 5];
+            stream.read_exact(&mut reply).await.unwrap();
+            reply
+        });
+        let k = keys();
+        let (br, bw) = tokio::io::split(b);
+        let mut reader = CipherReader::new(br, k.cipher.s2c);
+        let mut received = vec![0u8; data.len()];
+        reader.read_exact(&mut received).await.unwrap();
+        assert_eq!(received, data);
+        let mut w = CipherWriter::new(bw, k.cipher.c2s);
+        w.write_all(b"world").await.unwrap();
+        assert_eq!(writer.await.unwrap(), b"world");
     }
 }

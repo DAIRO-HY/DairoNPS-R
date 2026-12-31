@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    {{template include/head}}
+    <title>请求头变量说明</title>
+</head>
+<body>
+{{template include/top-bar}}
+<div class="m-3 p-3 bg-white rounded">
+    <h5>请求头变量说明</h5>
+    <p class="text-secondary">
+        自定义请求头的值里可以使用下面的变量，每个请求转发前替换成实际的值。写法和nginx一样。
+    </p>
+    <ul class="small">
+        <li>写法：<code>$remote_addr</code> 或 <code>${remote_addr}</code>。变量后面紧跟字母、数字或下划线时，要写成带括号的形式，例如 <code>${host}abc</code>。</li>
+        <li>要输入 <code>$</code> 本身时，写成 <code>$$</code>。</li>
+        <li>值留空表示删除这个请求头；值里有变量，替换后结果为空时（例如浏览器没有带Referer时的 <code>$http_referer</code>），也不发送这个请求头。</li>
+        <li>变量取的是浏览器发来的原请求头，不受其他自定义请求头的影响。</li>
+        <li>自定义的请求头和原请求头重名时（不区分大小写），原请求头里所有同名的值都会被去掉。</li>
+        <li>NPS默认会加上 <code>X-Forwarded-For</code>、<code>X-Real-IP</code>、<code>X-Forwarded-Proto</code>、<code>X-Forwarded-Host</code>，自定义请求头可以覆盖它们。</li>
+        <li>不允许修改：<code>Connection</code>、<code>Upgrade</code>、<code>Transfer-Encoding</code>、<code>Content-Length</code>、<code>Keep-Alive</code>、<code>TE</code>、<code>Trailer</code>、<code>Proxy-Connection</code>。这些请求头决定了请求数据在哪里结束、连接是否保持，修改后会导致请求错乱或WebSocket连不上。</li>
+    </ul>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle small">
+            <thead class="table-light">
+            <tr>
+                <th>变量</th>
+                <th>说明</th>
+                <th>例子</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr><td><code>$remote_addr</code></td><td>客户端IP</td><td>1.2.3.4</td></tr>
+            <tr><td><code>$remote_port</code></td><td>客户端端口</td><td>52311</td></tr>
+            <tr><td><code>$proxy_add_x_forwarded_for</code></td><td>原来的X-Forwarded-For后面加上客户端IP；原来没有时就是客户端IP</td><td>5.6.7.8, 1.2.3.4</td></tr>
+            <tr><td><code>$scheme</code></td><td>访问协议</td><td>https</td></tr>
+            <tr><td><code>$host</code></td><td>访问的域名（不带端口，小写）</td><td>a.example.com</td></tr>
+            <tr><td><code>$http_host</code></td><td>请求里原本的Host（可能带端口）</td><td>a.example.com:8443</td></tr>
+            <tr><td><code>$server_port</code></td><td>NPS收到请求的端口</td><td>443</td></tr>
+            <tr><td><code>$request_method</code></td><td>请求方法</td><td>GET</td></tr>
+            <tr><td><code>$request_uri</code></td><td>路径和参数</td><td>/a/b?x=1</td></tr>
+            <tr><td><code>$uri</code></td><td>只有路径</td><td>/a/b</td></tr>
+            <tr><td><code>$args</code></td><td>只有参数</td><td>x=1</td></tr>
+            <tr><td><code>$server_protocol</code></td><td>浏览器使用的协议版本</td><td>HTTP/1.1</td></tr>
+            <tr><td><code>$ssl_server_name</code></td><td>HTTPS握手时的域名（HTTP访问时为空）</td><td>a.example.com</td></tr>
+            <tr><td><code>$request_id</code></td><td>每个请求一个随机编号（32位十六进制），方便和内网服务的日志对应</td><td>9f2c4e…</td></tr>
+            <tr><td><code>$time_iso8601</code></td><td>收到请求的时间</td><td>2026-12-31T10:00:00+08:00</td></tr>
+            <tr><td><code>$msec</code></td><td>收到请求的时间戳（秒，带毫秒）</td><td>1798682400.123</td></tr>
+            <tr><td><code>$http_名称</code></td><td>任意请求头的值，名称小写，<code>-</code>换成<code>_</code>；有多个同名请求头时用“, ”连接</td><td><code>$http_user_agent</code> → Mozilla/5.0 …</td></tr>
+            <tr><td><code>$cookie_名称</code></td><td>某个Cookie的值</td><td><code>$cookie_token</code> → abc123</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h6 class="mt-3">常用例子</h6>
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle small">
+            <thead class="table-light">
+            <tr>
+                <th>用途</th>
+                <th>名称</th>
+                <th>值</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr><td>内网服务只认localhost</td><td>Host</td><td>localhost</td></tr>
+            <tr><td>内网服务需要带端口的Host</td><td>Host</td><td>$host:8080</td></tr>
+            <tr><td>不把浏览器的Cookie传给内网服务</td><td>Cookie</td><td>（留空）</td></tr>
+            <tr><td>不把来源页面传给内网服务</td><td>Referer</td><td>（留空）</td></tr>
+            <tr><td>X-Forwarded-For只保留真实IP，不信任浏览器传来的值</td><td>X-Forwarded-For</td><td>$remote_addr</td></tr>
+            <tr><td>给每个请求加上编号，方便查日志</td><td>X-Request-Id</td><td>$request_id</td></tr>
+            <tr><td>告诉内网服务原始访问地址</td><td>X-Original-URL</td><td>$scheme://$http_host$request_uri</td></tr>
+            <tr><td>把Cookie里的token转成认证头</td><td>Authorization</td><td>Bearer $cookie_token</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

@@ -59,6 +59,21 @@ async fn spawn_start(param: TcpBridgeParam, channel_closer: Arc<Notify>, bridge_
     }
 }
 
+/// 生成让客户端连接目标服务器的指令,格式: 密文(CONNECT_TO_TARGET_SERVER 长度 目标地址) HMAC(密文)
+/// - s2c 这条连接的发送加密器,之后的数据继续使用同一个加密器
+/// - target 目标端口,格式: 80 或 127.0.0.1:80
+pub fn connect_header(s2c: &mut Cipher, mac_key: &[u8; 32], target: &str) -> Vec<u8> {
+    let target = target.as_bytes();
+    let mut header = Vec::with_capacity(2 + target.len() + crypto::TAG_LEN);
+    header.push(head_flag::CONNECT_TO_TARGET_SERVER);
+    header.push(target.len() as u8);
+    header.extend_from_slice(target);
+    s2c.apply_keystream(&mut header);
+    let tag = crypto::header_tag(mac_key, &header);
+    header.extend_from_slice(&tag);
+    header
+}
+
 /**
  * 开始桥接传输数据
  */
@@ -66,16 +81,7 @@ async fn start(param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsError> {
     let TCPPool { tcp: mut client_tcp, keys, .. } = param.client_pool;
     let mut s2c = keys.cipher.s2c;
 
-    //发送连接目标服务器指令,格式: 密文(CONNECT_TO_TARGET_SERVER 长度 目标地址) HMAC(密文)
-    //目标端口格式: 80 或 127.0.0.1:80
-    let target = param.target_port.as_bytes();
-    let mut header = Vec::with_capacity(2 + target.len() + crypto::TAG_LEN);
-    header.push(head_flag::CONNECT_TO_TARGET_SERVER);
-    header.push(target.len() as u8);
-    header.extend_from_slice(target);
-    s2c.apply_keystream(&mut header);
-    let tag = crypto::header_tag(&keys.mac_key, &header);
-    header.extend_from_slice(&tag);
+    let header = connect_header(&mut s2c, &keys.mac_key, &param.target_port);
     client_tcp.write_all(&header).await?;
 
     //统计当前桥接流量

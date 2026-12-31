@@ -1,5 +1,5 @@
 use crate::{application, biz_errorf};
-use crate::dao::{channel_dao, forward_dao};
+use crate::dao::{channel_dao, domain_dao, forward_dao};
 use crate::web::biz_error::BizError;
 use sqlx_context::DbContext;
 
@@ -9,25 +9,66 @@ const MODE_TCP: i64 = 1;
 /// 隧道模式:UDP
 const MODE_UDP: i64 = 2;
 
-/// 检查端口是否已被占用
+/// 检查隧道或端口转发的端口是否已被占用
 /// - mode 1:TCP 2:UDP
+/// - port 端口,TCP模式可以不填(只通过域名访问)
 /// - exclude_channel_id 排除的隧道id(编辑隧道时排除自己)
 /// - exclude_forward_id 排除的端口转发id(编辑端口转发时排除自己)
 pub async fn check_port(
     ctx: &mut DbContext,
     mode: i64,
-    port: i64,
+    port: Option<i64>,
     exclude_channel_id: i64,
     exclude_forward_id: i64,
 ) -> Result<(), BizError> {
-    match mode {
-        MODE_TCP => check_tcp_port(ctx, port, exclude_channel_id, exclude_forward_id).await,
-        MODE_UDP => check_udp_port(ctx, port, exclude_channel_id, exclude_forward_id).await,
+    match (mode, port) {
+        (MODE_TCP, None) => Ok(()),
+        (MODE_TCP, Some(port)) => check_tcp_port(ctx, port, exclude_channel_id, exclude_forward_id).await,
+        (MODE_UDP, None) => Err(port_error("UDP协议里没有域名，只能通过端口访问，请填写端口。")),
+        (MODE_UDP, Some(port)) => check_udp_port(ctx, port, exclude_channel_id, exclude_forward_id).await,
         _ => Err(biz_errorf!("不支持的模式:{}", mode)),
     }
 }
 
-/// 检查TCP端口是否已被占用(系统端口、TCP隧道、TCP端口转发)
+/// 检查域名解析的端口是否可以使用
+/// 多个域名可以共用同一个端口(按域名区分),但同一个端口只能用于一种协议(HTTP或HTTPS)
+/// - is_https 这个端口是否用作HTTPS端口
+/// - exclude_domain_id 排除的域名id(编辑域名时排除自己)
+/// - field 端口输入框的字段名
+pub async fn check_domain_port(
+    ctx: &mut DbContext,
+    port: i64,
+    is_https: bool,
+    exclude_domain_id: i64,
+    field: &str,
+) -> Result<(), BizError> {
+    let error = |msg: &str| BizError::field(field, msg);
+    if !(1..=65535).contains(&port) {
+        return Err(error("端口必须在1~65535之间。"));
+    }
+    let args = &application::ARGS;
+    if port == args.web_port as i64 || port == args.tcp_port as i64 {
+        return Err(error("该端口已被系统占用，请换一个端口。"));
+    }
+    if channel_dao::count_by_server_port(ctx, port, MODE_TCP, 0).await.map_err(db_error)? > 0 {
+        return Err(error("该端口已被TCP隧道占用，请换一个端口。"));
+    }
+    if forward_dao::count_by_server_port(ctx, port, MODE_TCP, 0).await.map_err(db_error)? > 0 {
+        return Err(error("该端口已被TCP端口转发占用，请换一个端口。"));
+    }
+
+    //同一个端口已经被其他域名用作另一种协议
+    if is_https {
+        if domain_dao::count_by_http_port(ctx, port, exclude_domain_id).await.map_err(db_error)? > 0 {
+            return Err(error("该端口已被其他域名用作HTTP端口，同一个端口只能用于一种协议。"));
+        }
+    } else if domain_dao::count_by_https_port(ctx, port, exclude_domain_id).await.map_err(db_error)? > 0 {
+        return Err(error("该端口已被其他域名用作HTTPS端口，同一个端口只能用于一种协议。"));
+    }
+    Ok(())
+}
+
+/// 检查TCP端口是否已被占用(系统端口、TCP隧道、TCP端口转发、域名解析)
 async fn check_tcp_port(
     ctx: &mut DbContext,
     port: i64,
@@ -44,6 +85,11 @@ async fn check_tcp_port(
     }
     if forward_dao::count_by_server_port(ctx, port, MODE_TCP, exclude_forward_id).await.map_err(db_error)? > 0 {
         return Err(port_error("该端口已被其他端口转发占用，请换一个端口。"));
+    }
+    let domain_count = domain_dao::count_by_http_port(ctx, port, 0).await.map_err(db_error)?
+        + domain_dao::count_by_https_port(ctx, port, 0).await.map_err(db_error)?;
+    if domain_count > 0 {
+        return Err(port_error("该端口已被域名解析占用，请换一个端口。"));
     }
     Ok(())
 }

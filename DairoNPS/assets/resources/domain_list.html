@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    {{template include/head}}
+    <title>域名解析</title>
+</head>
+<body>
+{{template include/top-bar}}
+<div class="mx-0 mt-3">
+    <div id="list" class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-0">
+    </div>
+</div>
+<script>
+    $(function () {
+        addNavBtn("添加", () => {
+            window.location.href = "/domain_edit.html"
+        })
+        init()
+    });
+
+    function init() {
+        $.ajaxByData("/api/domain/list").success(data => {
+            fillData(data)
+        }).get()
+    }
+
+    /**
+     * 访问地址
+     */
+    function visitUrl(item) {
+        if (item.httpsPort) {
+            return "https://" + item.domain + (item.httpsPort === 443 ? "" : ":" + item.httpsPort) + "/"
+        }
+        return "http://" + item.domain + (item.httpPort === 80 ? "" : ":" + item.httpPort) + "/"
+    }
+
+    /**
+     * 负载均衡模式名称
+     */
+    const LB_MODE_NAMES = {1: "随机", 2: "轮询", 3: "主备", 4: "IP哈希", 5: "最少连接"}
+
+    /**
+     * 填充数据
+     * @param data
+     */
+    function fillData(data) {
+        const $list = $("#list").empty()
+        if (data.length === 0) {
+            $list.append(`<div class="col-12 text-center text-secondary py-5">还没有域名解析，点击右上角“添加”新建一条。</div>`)
+        }
+        data.forEach(item => {
+            const target = item.targets.map(it => {
+                const name = it.name ? `${it.typeName}:${it.name}` : it.typeName
+                if (it.state === 0) {
+                    return `<div class="ms-3">${name} <span class="text-success">正常</span></div>`
+                }
+                const cls = it.state === 1 ? "text-warning" : "text-danger"
+                const state = ["", "故障", "不可用", ""][it.state]
+                return `<div class="ms-3">${name} <span class="${cls}">${state ? state + "：" : ""}${it.message ?? ""}</span></div>`
+            }).join("")
+            const lbMode = item.targets.length > 1 ? `(${LB_MODE_NAMES[item.lbMode] ?? ""})` : ""
+            const ports = []
+            if (item.httpPort) {
+                ports.push("HTTP " + item.httpPort)
+            }
+            if (item.httpsPort) {
+                ports.push("HTTPS " + item.httpsPort + (item.forceHttps ? "(强制HTTPS)" : ""))
+            }
+            let cert = ""
+            if (item.certState === 1) {
+                cert = `<div>证书到期:<span>${item.certExpireAt}</span></div>`
+            } else if (item.certState === 2) {
+                cert = `<div>证书到期:<span class="text-warning fw-bold">${item.certExpireAt}(即将到期)</span></div>`
+            } else if (item.certState === 3) {
+                cert = `<div>证书到期:<span class="text-danger fw-bold">${item.certExpireAt}(已过期)</span></div>`
+            }
+            $list.append(`
+            <div class="col px-0 pb-3 px-3">
+                <div class="bg-white rounded p-2 position-relative">
+                    <div class="text-center fs-5 text-break"><a href="${visitUrl(item)}" target="_blank" class="text-decoration-none">${item.domain}</a></div>
+                    <div>目标${lbMode}:</div>
+                    ${target}
+                    <div>端口:<span>${ports.join(" / ")}</span></div>
+                    ${cert}
+                    <div class="text-secondary" style="${item.isEnabled ? "display: none" : ""}">已停用</div>
+                    <div class="text-danger" style="${item.error ? "" : "display: none"}">${item.error ?? ""}</div>
+                    <div class="text-end">
+                        <button class="btn btn-sm btn-outline-danger" onclick="onSetStateClick(${item.id})">
+                            <i class="bi ${item.isEnabled ? "bi-pause-fill" : "bi-play-fill"}"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="onDeleteClick(${item.id})">
+                            <i class="bi bi-trash3"></i>
+                        </button>
+                        <a class="btn btn-sm btn-outline-primary" href="/domain_edit.html?id=${item.id}">
+                           <i class="bi bi-pencil-square"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+          `)
+        })
+    }
+
+    /**
+     * 删除点击事件
+     * @param id
+     */
+    function onDeleteClick(id) {
+        if (!confirm("确定删除?")) {
+            return
+        }
+        $.ajaxByData("/api/domain/delete?id=" + id).success(() => {
+            init()
+        }).delete()
+    }
+
+    /**
+     * 修改可用状态
+     * @param id
+     */
+    function onSetStateClick(id) {
+        $.ajaxByData("/api/domain/toggle_enable?id=" + id).success(() => {
+            init()
+        }).put()
+    }
+</script>
+</body>
+</html>

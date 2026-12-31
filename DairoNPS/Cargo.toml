@@ -47,3 +47,13 @@ itertools = "0.14"
 
 #适合读非常多,写非常少的场景,比如配置文件,全局状态等
 arc-swap = "1"
+
+#域名解析:HTTPS解密(使用ring加密库,不用aws-lc,交叉编译musl/windows时不需要cmake)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+
+#域名解析:hyper的tokio适配(TokioIo、TokioTimer)
+hyper-util = { version = "0.1", features = ["tokio"] }
+
+#域名解析:读取证书里的域名和到期时间
+x509-parser = "0.17"

@@ -32,6 +32,7 @@ async fn spawn_start(forward: Forward) {
         forward.id,
         forward::ForwardLive {
             mode: forward.mode,
+            target_port: full_target_addr(&forward.target_port),
             closer: closer.clone(),
             data_len: data_len.clone(),
             start_len: DataIOLen::from(forward.in_len, forward.out_len),
@@ -39,7 +40,12 @@ async fn spawn_start(forward: Forward) {
         },
     );
 
-    let socket = match UdpSocket::bind(format!("0.0.0.0:{}", forward.server_port)).await {
+    //UDP协议里没有域名,UDP端口转发必须监听端口
+    let Some(server_port) = forward.server_port else {
+        let _ = forward_dao::set_error(&mut lib_db::get_context(), forward.id, "UDP端口转发必须填写服务端端口".to_string()).await;
+        return;
+    };
+    let socket = match UdpSocket::bind(format!("0.0.0.0:{}", server_port)).await {
         Ok(it) => it,
         Err(e) => {
             let _ = forward_dao::set_error(&mut lib_db::get_context(), forward.id, format!("监听端口失败:{:?}", e)).await;
@@ -76,7 +82,7 @@ async fn spawn_start(forward: Forward) {
 }
 
 /// 目标端口格式: 80 或 127.0.0.1:80,没有包含ip地址时默认是本地地址
-fn full_target_addr(target: &str) -> String {
+pub fn full_target_addr(target: &str) -> String {
     if target.contains(':') {
         target.to_string()
     } else {

@@ -54,6 +54,7 @@ async fn spawn_start(channel: Channel) {
         nps::ChannelLive {
             client_id,
             mode: channel.mode,
+            target_port: channel.target_port.clone(),
             data_len: data_len.clone(),
             start_len: DataIOLen::from(channel.in_len, channel.out_len),
             closer: channel_closer.clone(),
@@ -88,7 +89,14 @@ async fn start(
     data_len: AtomicDataIOLen,
     bridge_count: Arc<AtomicUsize>,
 ) -> Result<(), NpsError> {
-    let tcp_listener = match TcpListener::bind(format!("0.0.0.0:{}", channel.server_port)).await {
+    let Some(server_port) = channel.server_port else {
+        //没有填写服务端端口,这条隧道只通过域名访问,不监听端口
+        //这里一直等待,直到隧道被关闭(域名访问时需要用到隧道监听信息里的流量统计和关闭通知)
+        channel_dao::clear_error(&mut lib_db::get_context(), channel.id).await?;
+        std::future::pending::<()>().await;
+        return Ok(());
+    };
+    let tcp_listener = match TcpListener::bind(format!("0.0.0.0:{}", server_port)).await {
         Ok(v) => v,
         Err(e) => {
             channel_dao::set_error(&mut lib_db::get_context(), channel.id, format!("监听端口失败:{:?}", e)).await?;

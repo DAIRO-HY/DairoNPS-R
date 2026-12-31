@@ -60,6 +60,10 @@ pub async fn restart() {
             //等待所有端口转发监听停止,否则可能导致下次监听同一端口失败
             continue;
         }
+        if !crate::domain::listener::is_all_closed().await {
+            //等待所有域名解析端口监听停止,否则可能导致下次监听同一端口失败
+            continue;
+        }
         if !IS_WEB_DROP.load(Ordering::Acquire) {
             //等待Web服务监听退出完成,否则可能导致下次监听同一端口失败
             continue;

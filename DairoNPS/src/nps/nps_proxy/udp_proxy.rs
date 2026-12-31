@@ -33,6 +33,7 @@ async fn spawn_start(channel: Channel) {
         nps::ChannelLive {
             client_id: channel.client_id,
             mode: channel.mode,
+            target_port: channel.target_port.clone(),
             data_len: data_len.clone(),
             start_len: DataIOLen::from(channel.in_len, channel.out_len),
             closer: channel_closer.clone(),
@@ -40,7 +41,12 @@ async fn spawn_start(channel: Channel) {
         },
     );
 
-    let socket = match UdpSocket::bind(format!("0.0.0.0:{}", channel.server_port)).await {
+    //UDP协议里没有域名,UDP隧道必须监听端口
+    let Some(server_port) = channel.server_port else {
+        let _ = channel_dao::set_error(&mut lib_db::get_context(), channel.id, "UDP隧道必须填写服务端端口".to_string()).await;
+        return;
+    };
+    let socket = match UdpSocket::bind(format!("0.0.0.0:{}", server_port)).await {
         Ok(it) => it,
         Err(e) => {
             let _ = channel_dao::set_error(&mut lib_db::get_context(), channel.id, format!("监听端口失败:{:?}", e)).await;

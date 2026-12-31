@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 struct Assets;
 
 // VERSION 数据库版本号
-const VERSION: i32 = 4;
+const VERSION: i32 = 5;
 
 /// 数据库文件名
 const DB_FILE_NAME: &str = "dairo-nps.sqlite";
@@ -116,6 +116,12 @@ async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
         rebuild_table(&mut ctx, "forward", "forward.sql").await?;
     }
 
+    if version >= 1 && version < 5 {
+        //3.0.0开始支持域名解析,TCP隧道和TCP端口转发可以只通过域名访问,服务端端口改为可以不填
+        rebuild_table(&mut ctx, "channel", "channel.sql").await?;
+        rebuild_table(&mut ctx, "forward", "forward.sql").await?;
+    }
+
     //设置数据库版本号(版本号没变时不写库,否则build.rs监听的数据库文件每次都会变,导致每次编译都重跑build.rs)
     if version != VERSION as i64 {
         sqlx::query(&(format!("PRAGMA USER_VERSION = {}", VERSION)))
@@ -186,6 +192,7 @@ async fn create_table(ctx: &mut DbContext) -> Result<(), Box<dyn Error>> {
         "traffic_stats.sql",
         "system_config.sql",
         "forward.sql",
+        "domain.sql",
     ] {
         execute_sql_file(ctx, sql_file).await?;
     }

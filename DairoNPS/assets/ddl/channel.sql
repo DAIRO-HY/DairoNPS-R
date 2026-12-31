@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS channel
     client_id        INTEGER                           NOT NULL,           -- 客户端id
     name             VARCHAR(32)                       NOT NULL,
     mode             INTEGER                           NOT NULL,           -- 隧道模式, 1:TCP  2:UDP
-    server_port      INTEGER                           NOT NULL,           -- 服务器端端口
+    server_port      INTEGER,                                              -- 服务器端端口(TCP隧道可以不填,只通过域名访问)
     target_port      VARCHAR(32)                       NOT NULL,           -- 目标端口(ip:端口)
     in_len           INTEGER                           NOT NULL DEFAULT 0, -- 入网流量
     out_len          INTEGER                           NOT NULL DEFAULT 0, -- 出网流量

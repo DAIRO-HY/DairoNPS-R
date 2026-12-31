@@ -1,6 +1,7 @@
 // #![allow(warnings)] //忽略所有警告
 mod application;
 mod dao;
+mod domain;
 mod entity;
 mod extension;
 mod forward;
@@ -33,6 +34,9 @@ async fn main() -> tokio::io::Result<()> {
 
     //开启端口转发监听
     forward::read();
+
+    //开启域名解析监听
+    domain::ready();
 
     //等待程序推出
     application::SHUTDOWN_NOTIFY.notified().await;
