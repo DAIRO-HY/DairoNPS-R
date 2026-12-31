@@ -2,7 +2,6 @@ package cn.dairo.npc.page.root
 
 import android.app.Application
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,8 +12,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import cn.dairo.npc.ThisApplication
-import cn.dairo.npc.extension.extraColors
 import cn.dairo.npc.page.home.HomePage
 import cn.dairo.npc.page.setting.NpcConfigPage
 import cn.dairo.npc.repository.NpcRepository
@@ -28,7 +25,6 @@ import kotlinx.coroutines.launch
 fun Root(
     vm: RootViewModel = viewModel()
 ) = AppTheme {
-    ThisApplication.extraColors = MaterialTheme.extraColors
     val state by vm.state.collectAsState()
     val navController = rememberNavController()
     NavHost(

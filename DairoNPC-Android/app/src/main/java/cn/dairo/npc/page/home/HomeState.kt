@@ -1,14 +1,31 @@
 package cn.dairo.npc.page.home
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import cn.dairo.npc.bean.NpcInfo
-import cn.dairo.npc.bean.NpcStatus
 import cn.dairo.npc.bean.NpcSetting
+import cn.dairo.npc.bean.NpcStatus
+
+/**
+ * 网速曲线保留的点数(每秒一个点)
+ */
+const val SPEED_HISTORY_COUNT = 60
+
+/**
+ * 连接状态
+ */
+enum class ConnState {
+
+    //已连接
+    CONNECTED,
+
+    //已启动但没有连上服务端
+    DISCONNECTED,
+
+    //没有启动
+    STOPPED,
+}
 
 data class HomeState(
+
     //NPC客户端配置信息
     val npcSetting: NpcSetting = NpcSetting(),
 
@@ -16,23 +33,29 @@ data class HomeState(
     val npcInfo: NpcInfo = NpcInfo(),
 
     //NPC连接信息
-    val npcStatus:NpcStatus = NpcStatus(),
-
-    //状态标签文字
-    val statusIcon:ImageVector = Icons.Default.Wifi,
-
-    //状态标签文字
-    val statusLabel:String = "",
+    val npcStatus: NpcStatus = NpcStatus(),
 
     //标记是否已经打开过
-    val isOpened:Boolean = false,
+    val isOpened: Boolean = false,
 
-    //状态颜色
-    val statusColor:Color = Color.Gray,
+    //上行网速(字节/秒)，手机发往服务端
+    val upSpeed: Long = 0,
 
-    //入网网速
-    val inSpeed:String = "",
+    //下行网速(字节/秒)，服务端发往手机
+    val downSpeed: Long = 0,
 
-    //出网网速
-    val outSpeed:String = ""
-)
+    //最近60秒上行网速
+    val upSpeedHistory: List<Float> = List(SPEED_HISTORY_COUNT) { 0f },
+
+    //最近60秒下行网速
+    val downSpeedHistory: List<Float> = List(SPEED_HISTORY_COUNT) { 0f },
+) {
+
+    //连接状态
+    val connState: ConnState
+        get() = when {
+            !isOpened -> ConnState.STOPPED
+            npcStatus.isRunning -> ConnState.CONNECTED
+            else -> ConnState.DISCONNECTED
+        }
+}

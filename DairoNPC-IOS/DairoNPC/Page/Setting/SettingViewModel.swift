@@ -8,7 +8,7 @@ class SettingViewModel: ObservableObject {
             npcSetting.tcpPort = "1881"
         }
         if(npcSetting.host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty){
-            self.state.error = "服务器地址不能为空"
+            self.state.error = "服务器不能为空"
             return
         }
         if(npcSetting.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty){
@@ -16,9 +16,10 @@ class SettingViewModel: ObservableObject {
             return
         }
         if Int32(npcSetting.tcpPort).map({ (1...65535).contains($0) }) != true {
-            self.state.error = "TCP端口必须为正整数且小于65536"
+            self.state.error = "端口必须是 1~65535 之间的整数"
             return
         }
+        self.state.error = nil
         NpcRepository.saveSetting(npcSetting)
         NpcRepository.saveSet(true)
         NpcRepository.setOpened(true)

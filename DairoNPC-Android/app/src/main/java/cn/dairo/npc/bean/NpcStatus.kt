@@ -44,4 +44,15 @@ data class NpcStatus(
      * 客户端id
      */
     val clientId: Long = 0,
-)
+) {
+
+    /**
+     * 上行流量：手机发往服务端的数据(内网服务返回给访问者的数据)
+     */
+    val upLen: Long get() = inLen
+
+    /**
+     * 下行流量：服务端发往手机的数据(访问者发往内网服务的数据)
+     */
+    val downLen: Long get() = outLen
+}

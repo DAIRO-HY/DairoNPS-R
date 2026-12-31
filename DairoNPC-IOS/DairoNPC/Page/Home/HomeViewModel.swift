@@ -23,12 +23,7 @@ class HomeViewModel: ObservableObject {
             npcSetting: NpcRepository.loadSetting(),////配置信息
             npcInfo: NPCRustBridge.getInfo(),//客户端信息,
             npcStatus: NpcStatus(),
-            statusIcon: "wifi",
-            statusLabel: "",
-            isOpened: NpcRepository.isOpened(),
-            statusColor: Color.green,
-            inSpeed: "",
-            outSpeed: ""
+            isOpened: NpcRepository.isOpened()
         )
         if NpcRepository.isOpened() {
             self.openNpc()
@@ -57,6 +52,7 @@ class HomeViewModel: ObservableObject {
      */
     func cancelLoopGetStatus() {
         self.loopGetStatusJob?.cancel()
+        self.loopGetStatusJob = nil
         self.lastInLen = 0
         self.lastOutLen = 0
     }
@@ -75,12 +71,17 @@ class HomeViewModel: ObservableObject {
         }
         self.lastInLen = npcStatus.inLen
         self.lastOutLen = npcStatus.outLen
-        self.state.npcStatus = npcStatus
-        self.state.statusLabel = npcStatus.isRunning ? "⚫︎连接正常" : "⚫︎连接断开"
-        self.state.statusColor = npcStatus.isRunning ? Color("status_label_success") : Color("status_label_fail")
-        self.state.statusIcon = npcStatus.isRunning ? "wifi" : "wifi.slash"
-        self.state.inSpeed = inSpeed.readableSize + "/s"
-        self.state.outSpeed = outSpeed.readableSize + "/s"
+        var state = self.state
+        state.npcStatus = npcStatus
+
+        //NPC的inLen是内网服务发往服务端的数据，也就是手机的上行；outLen是下行
+        state.upSpeed = max(inSpeed, 0)
+        state.downSpeed = max(outSpeed, 0)
+        state.upSpeedHistory.removeFirst()
+        state.upSpeedHistory.append(Double(state.upSpeed))
+        state.downSpeedHistory.removeFirst()
+        state.downSpeedHistory.append(Double(state.downSpeed))
+        self.state = state
     }
     
     /**

@@ -3,7 +3,6 @@ package cn.dairo.npc.page.setting
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import cn.dairo.npc.extension.toast
 import cn.dairo.npc.repository.NpcRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,17 +44,18 @@ class SettingViewModel(private val application: Application) : AndroidViewModel(
         }
 
         if(npcSetting.host.isBlank()){
-            application.toast("服务器地址不能为空")
+            _state.update { it.copy(error = "服务器不能为空") }
             return
         }
         if(npcSetting.key.isBlank()){
-            application.toast("秘钥不能为空")
+            _state.update { it.copy(error = "秘钥不能为空") }
             return
         }
         if(npcSetting.tcpPort.toIntOrNull() !in 1..65535) {
-            application.toast("TCP端口必须为正整数且小于65536")
+            _state.update { it.copy(error = "端口必须是 1~65535 之间的整数") }
             return
         }
+        _state.update { it.copy(error = null) }
         viewModelScope.launch {
             repo.saveSetting(npcSetting)
             repo.saveSet(true)

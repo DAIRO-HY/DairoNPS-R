@@ -1,16 +1,11 @@
 package cn.dairo.npc.page.home
 
 import android.app.Application
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.dairo.npc.DeviceInfo
 import cn.dairo.npc.NPCRustBridge
-import cn.dairo.npc.ThisApplication
 import cn.dairo.npc.bean.NpcStatus
-import cn.dairo.npc.extension.readableSize
 import cn.dairo.npc.repository.NpcRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -81,24 +76,27 @@ class HomeViewModel(private val application: Application) : AndroidViewModel(app
         val npcStatus = NPCRustBridge.getStatus()
         _state.update {
             val inSpeed = if (lastInLen == 0L) {
-                0
+                0L
             } else {
                 npcStatus.inLen - lastInLen
             }
             val outSpeed = if (lastOutLen == 0L) {
-                0
+                0L
             } else {
                 npcStatus.outLen - lastOutLen
             }
             lastInLen = npcStatus.inLen
             lastOutLen = npcStatus.outLen
+
+            //NPC的inLen是内网服务发往服务端的数据，也就是手机的上行；outLen是下行
+            val up = inSpeed.coerceAtLeast(0)
+            val down = outSpeed.coerceAtLeast(0)
             it.copy(
                 npcStatus = npcStatus,
-                statusLabel = if (npcStatus.isRunning) "⚫︎连接正常" else "⚫︎连接断开",
-                statusColor = if (npcStatus.isRunning) ThisApplication.extraColors.statusLabelSuccess else ThisApplication.extraColors.statusLabelFail,
-                statusIcon = if (npcStatus.isRunning) Icons.Default.Wifi else Icons.Default.WifiOff,
-                inSpeed = inSpeed.readableSize + "/s",
-                outSpeed = outSpeed.readableSize + "/s",
+                upSpeed = up,
+                downSpeed = down,
+                upSpeedHistory = it.upSpeedHistory.drop(1) + up.toFloat(),
+                downSpeedHistory = it.downSpeedHistory.drop(1) + down.toFloat(),
             )
         }
     }
