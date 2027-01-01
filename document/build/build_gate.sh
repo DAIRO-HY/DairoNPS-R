@@ -13,19 +13,19 @@ project_root="$(cd "$script_dir/../.." && pwd)"
 mkdir $project_root/build
 
 # 获取版本号
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' $project_root/DairoNPS/Cargo.toml)
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' $project_root/DairoGATE/Cargo.toml)
 
 docker_rust_build(){
   #这里的代码目录一定是宿主机上的绝对路径,不能是相对路径,否则会报错
   docker run --platform "$1" --rm -v /home/docker/jenkins+jdk17+docker/data/develop_tool/project/DairoNPS-R:/home/rust/src -v /home/docker/jenkins+jdk17+docker/data/develop_tool/.cargo:/root/.cargo -w /home/rust/src rust:1.99.1 \
-  sh -c "cargo clean && cargo build --release --package DairoNPS"
+  sh -c "cargo clean && cargo build --release --package DairoGATE"
 }
 
 #打包amd64位linux二进制文件
 docker_rust_build linux/amd64
-mv $project_root/target/release/DairoNPS $project_root/build/DairoNPS-linux-amd64-$version
+mv $project_root/target/release/DairoGATE $project_root/build/DairoGATE-linux-amd64-$version
 
 
 #打包arm64位linux二进制文件
 docker_rust_build linux/arm64
-mv $project_root/target/release/DairoNPS $project_root/build/DairoNPS-linux-arm64-$version
+mv $project_root/target/release/DairoGATE $project_root/build/DairoGATE-linux-arm64-$version

@@ -18,8 +18,17 @@ use crate::nps::nps_client;
 use itertools::Itertools;
 use sqlx::{Column, Executor, Statement, TypeInfo};
 
-#[tokio::main]
-async fn main() -> tokio::io::Result<()> {
+fn main() -> tokio::io::Result<()> {
+    //兼容旧版本的环境变量,必须在启动tokio运行时(创建线程)之前执行
+    //SAFETY: 这时还没有创建任何线程
+    unsafe { application::apply_legacy_env() };
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(run())
+}
+
+async fn run() -> tokio::io::Result<()> {
     println!("{:?}", *application::ARGS);
 
     //数据保存目录不存在时创建

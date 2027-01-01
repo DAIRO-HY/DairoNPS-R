@@ -48,7 +48,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_TARGET_LEN: usize = 255;
 
 /// 认证失败时浏览器弹框里显示的名称
-const REALM: &str = "DairoNPS";
+const REALM: &str = "DairoGATE";
 
 /// 同一个正向代理的所有连接共用的信息
 pub struct ConnShared {
@@ -588,7 +588,7 @@ fn full(bytes: Bytes) -> Body {
 fn page(status: StatusCode, msg: &str) -> Response<Body> {
     let title = format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or_default());
     let html = format!(
-        r#"<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head><body style="font-family:sans-serif;text-align:center;padding-top:80px;color:#333"><h1>{title}</h1><p>{msg}</p><hr style="max-width:480px"><p style="color:#999">DairoNPS</p></body></html>"#,
+        r#"<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head><body style="font-family:sans-serif;text-align:center;padding-top:80px;color:#333"><h1>{title}</h1><p>{msg}</p><hr style="max-width:480px"><p style="color:#999">DairoGATE</p></body></html>"#,
         title = title,
         msg = html_escape(msg)
     );

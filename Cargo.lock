@@ -3,14 +3,7 @@
 version = 4
 
 [[package]]
-name = "DairoNPC"
-version = "1.0.1"
-dependencies = [
- "lib_npc",
-]
-
-[[package]]
-name = "DairoNPS"
+name = "DairoGATE"
 version = "3.0.1"
 dependencies = [
  "arc-swap",
@@ -42,6 +35,13 @@ dependencies = [
  "tokio-stream",
  "validator",
  "x509-parser",
+]
+
+[[package]]
+name = "DairoNPC"
+version = "1.0.1"
+dependencies = [
+ "lib_npc",
 ]
 
 [[package]]

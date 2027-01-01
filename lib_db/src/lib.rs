@@ -7,14 +7,17 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 #[derive(RustEmbed)]
-#[folder = "../DairoNPS/assets/ddl/"]
+#[folder = "../DairoGATE/assets/ddl/"]
 struct Assets;
 
 // VERSION 数据库版本号
 const VERSION: i32 = 6;
 
 /// 数据库文件名
-const DB_FILE_NAME: &str = "dairo-nps.sqlite";
+const DB_FILE_NAME: &str = "dairo-gate.sqlite";
+
+/// 旧版本(DairoNPS)的数据库文件名,启动时复制成新的文件名
+const LEGACY_DB_FILE_NAME: &str = "dairo-nps.sqlite";
 
 /// 获取数据目录下的数据库文件路径
 pub fn db_path(data_dir: &str) -> PathBuf {
@@ -47,6 +50,10 @@ pub async fn init(data_dir: &str) {
     //SQLite不会自动创建目录,先确保数据目录存在
     std::fs::create_dir_all(data_dir).unwrap();
     let db_path = db_path(data_dir);
+    if let Err(e) = copy_legacy_db(data_dir, &db_path).await {
+        eprintln!("-->复制旧版本数据库失败: {}", e);
+        std::process::exit(1);
+    }
     let db_url = format!("sqlite://{}?mode=rwc", db_path.to_str().unwrap());
     eprintln!("-->数据库初始化中...");
     init_db(&db_url).await.unwrap_or_else(|it| {
@@ -63,6 +70,34 @@ pub async fn init(data_dir: &str) {
         .unwrap();
 
     eprintln!("-->数据库初始化完成。");
+}
+
+/// 项目从DairoNPS改名为DairoGATE,数据库文件名也从dairo-nps.sqlite改成了dairo-gate.sqlite
+/// 新文件不存在而旧文件存在时,把旧数据库复制成新文件,旧文件保留不动
+/// - 用复制而不是改名: 旧版本程序可能还在运行,改名后它会新建一个空的旧文件继续写,数据就分成了两份
+/// - 用VACUUM INTO复制: 得到的是一致的快照,即使旧版本程序正在写入也不会复制出损坏的文件
+/// - 先复制到临时文件,完成后再改名,中途失败不会留下不完整的新文件
+async fn copy_legacy_db(data_dir: &str, db_path: &Path) -> Result<(), Box<dyn Error>> {
+    let legacy_path = Path::new(data_dir).join(LEGACY_DB_FILE_NAME);
+    if db_path.exists() || !legacy_path.exists() {
+        return Ok(());
+    }
+    eprintln!("-->发现旧版本数据库{}，正在复制为{}...", legacy_path.display(), db_path.display());
+    let tmp_path = db_path.with_extension("sqlite.tmp");
+    if tmp_path.exists() {
+        std::fs::remove_file(&tmp_path)?;
+    }
+    let legacy_url = format!("sqlite://{}?mode=rw", legacy_path.to_str().unwrap());
+    let pool = SqlitePoolOptions::new().max_connections(1).connect(&legacy_url).await?;
+    let result = sqlx::query("VACUUM INTO ?").bind(tmp_path.to_str().unwrap()).execute(&pool).await;
+    pool.close().await;
+    result?;
+    std::fs::rename(&tmp_path, db_path)?;
+    eprintln!(
+        "-->复制完成。旧数据库{}不再使用，确认数据正常后可以删除。",
+        legacy_path.display()
+    );
+    Ok(())
 }
 
 async fn init_db(db_url: &str) -> Result<(), Box<dyn Error>> {

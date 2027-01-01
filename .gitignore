@@ -1,8 +1,9 @@
 /target
 /.idea/
 /dairo-nps.sqlite
+/dairo-gate.sqlite
 /account.txt
-/DairoNPS/dairo-nps.sqlite
+/DairoGATE/dairo-gate.sqlite
 /test/
 /DairoNPC-Android/.idea/
 /DairoNPC-Android/.kotlin/
@@ -12,3 +13,5 @@
 /push_github_tag.log
 /data/account.txt
 /data/dairo-nps.sqlite
+/data/dairo-gate.sqlite
+/data/dairo-gate.sqlite.tmp

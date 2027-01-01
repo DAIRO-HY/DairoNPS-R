@@ -22,12 +22,12 @@ npc_version=$(sed -n 's/^version = "\(.*\)"/\1/p' ./lib_npc/Cargo.toml)
 
 # 获取版本号
 #Linux使用
-#nps_version=$(grep -oP '(?<=version = ")[^"]+' ./DairoNPS/Cargo.toml)
+#gate_version=$(grep -oP '(?<=version = ")[^"]+' ./DairoGATE/Cargo.toml)
 
 #Mac使用
-nps_version=$(sed -n 's/^version = "\(.*\)"/\1/p' ./DairoNPS/Cargo.toml)
+gate_version=$(sed -n 's/^version = "\(.*\)"/\1/p' ./DairoGATE/Cargo.toml)
 
-tag_name="nps_${nps_version}<==>npc_${npc_version}"
+tag_name="gate_${gate_version}<==>npc_${npc_version}"
 
 #---------------------------------------创建标签----------------------------------------
 echo "正在创建标签..."
@@ -102,10 +102,10 @@ upload_file(){
   echo "上传文件$1结果:${upload_file_api_response}" >> push_github_tag.log
 }
 
-upload_file "DairoNPS-linux-amd64-$nps_version"
-upload_file "DairoNPS-linux-arm64-$nps_version"
-upload_file "DairoNPS-mac-darwin-aarch64-$nps_version"
-upload_file "DairoNPS-mac-darwin-amd64-$nps_version"
+upload_file "DairoGATE-linux-amd64-$gate_version"
+upload_file "DairoGATE-linux-arm64-$gate_version"
+upload_file "DairoGATE-mac-darwin-aarch64-$gate_version"
+upload_file "DairoGATE-mac-darwin-amd64-$gate_version"
 
 upload_file "DairoNPC-$npc_version.apk"
 upload_file "DairoNPC-linux-amd64-$npc_version"

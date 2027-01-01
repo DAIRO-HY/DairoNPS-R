@@ -4,4 +4,4 @@
 cd "$(dirname "$0")/../.."
 
 ./document/build/build_npc.mac.sh
-./document/build/build_nps.mac.sh
+./document/build/build_gate.mac.sh

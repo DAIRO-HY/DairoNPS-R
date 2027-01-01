@@ -60,7 +60,7 @@ async fn generate_dao() {
     println!("cargo:rustc-env=DATABASE_URL=sqlite://{}?mode=rwc", db_path);
 
     //开发时(debug编译)程序默认使用同一个数据目录,保证编译期和运行时是同一个数据库
-    println!("cargo:rustc-env=DAIRO_NPS_DEV_DATA_DIR={}", data_dir);
+    println!("cargo:rustc-env=DAIRO_GATE_DEV_DATA_DIR={}", data_dir);
 
     // 字段名 -> Rust类型 的覆盖规则(本项目自定义的字段命名约定)
     //last_login_date是毫秒时间戳(INTEGER),参数超过4个自动生成参数结构体时,生成器会按"以date结尾"推断成NaiveDateTime,这里强制指定为i64
