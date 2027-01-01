@@ -1,7 +1,7 @@
 use crate::dao::traffic_stats_dao;
 use crate::extension::number::{Div, NumberExtension};
 use crate::web::sse;
-use crate::{forward, nps};
+use crate::{forward, nps, proxy};
 use chrono::DateTime;
 use hyperoute_core::{Query, Stream};
 use hyperoute_macro::GET;
@@ -20,7 +20,14 @@ pub async fn real_len(param: Query<model::ChartParam>) -> Stream {
 async fn get_real_len(param: model::ChartParam) -> String {
     let channel_live_map = nps::CHANNEL_LIVE_MAP.lock().await;
     let forward_live_map = forward::FORWARD_LIVE_MAP.lock().await;
-    let data_len = if param.channel_id > 0 {
+    let proxy_live_map = proxy::PROXY_LIVE_MAP.lock().await;
+    let data_len = if param.proxy_id > 0 {
+        //查看该正向代理实时流量记录
+        match proxy_live_map.get(&param.proxy_id) {
+            Some(v) => v.data_len.load(),
+            None => DataIOLen::default(),
+        }
+    } else if param.channel_id > 0 {
         //查看该隧道实时流量记录
         match channel_live_map.get(&param.channel_id) {
             Some(v) => v.data_len.load(),
@@ -55,7 +62,12 @@ async fn get_real_len(param: model::ChartParam) -> String {
             .fold(DataIOLen::default(), |pre, (_, it)| {
                 pre + it.data_len.load()
             });
-        channel_total + forward_total
+        let proxy_total = proxy_live_map
+            .iter()
+            .fold(DataIOLen::default(), |pre, (_, it)| {
+                pre + it.data_len.load()
+            });
+        channel_total + forward_total + proxy_total
     };
     format!("{}:{}", data_len.in_len, data_len.out_len)
 }
@@ -86,7 +98,16 @@ pub async fn data_len(param: Query<model::DataLenQuery>) -> model::DataLenInfo {
         "%Y"
     };
 
-    let data_len_list = if param.client_id > 0 {
+    let data_len_list = if param.proxy_id > 0 {
+        traffic_stats_dao::select_io_len_by_proxy(
+            &mut lib_db::get_context(),
+            param.proxy_id,
+            param.start_time,
+            param.end_time,
+        )
+        .await
+        .unwrap()
+    } else if param.client_id > 0 {
         traffic_stats_dao::select_io_len_by_client(
             &mut lib_db::get_context(),
             param.client_id,
@@ -222,6 +243,10 @@ pub mod model {
         pub client_id: i64,
         pub channel_id: i64,
         pub forward_id: i64,
+
+        /// 正向代理id
+        #[serde(default)]
+        pub proxy_id: i64,
     }
 
     #[derive(Debug, Clone, Default, Deserialize)]
@@ -235,6 +260,10 @@ pub mod model {
 
         //端口转发id
         pub forward_id: i64,
+
+        //正向代理id
+        #[serde(default)]
+        pub proxy_id: i64,
 
         //入网流量
         pub start_time: i64,

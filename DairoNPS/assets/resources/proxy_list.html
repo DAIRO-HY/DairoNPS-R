@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-bs-theme="dark">
+<head>
+    {{template include/head}}
+    <title>正向代理</title>
+</head>
+<body>
+{{template include/top-bar}}
+<div id="list" class="card-grid"></div>
+<script>
+    const ACL_NAMES = ["", "白名单", "黑名单"]
+
+    $(function () {
+        setPageSub("HTTP代理 · 浏览器、Docker等通过NPS访问网络")
+        addNavBtn("添加正向代理", () => {
+            window.location.href = "/proxy_edit.html"
+        })
+        init()
+    });
+
+    function init() {
+        $.ajaxByData("/api/proxy/list").success(data => {
+            fillData(data)
+        }).get()
+    }
+
+    /**
+     * 填充数据
+     */
+    function fillData(data) {
+        const $list = $("#list").empty()
+        if (data.length === 0) {
+            $list.append(`<div class="empty-state">还没有正向代理，点击右上角“添加正向代理”新建一条。</div>`)
+        }
+        data.forEach(item => {
+            let state = ["on", "监听中"]
+            if (!item.isEnabled) {
+                state = ["off", "已停用"]
+            } else if (item.error) {
+                state = ["err", "异常"]
+            } else if (!item.exitOnline) {
+                state = ["warn", "出口客户端离线"]
+            }
+            const address = `${location.hostname}:${item.serverPort}`
+            const tags = []
+            tags.push(item.hasAuth
+                ? `<span class="text-success"><i class="bi bi-lock-fill me-1"></i>需要密码</span>`
+                : `<span class="text-warning"><i class="bi bi-unlock me-1"></i>无密码</span>`)
+            if (item.aclMode > 0) {
+                tags.push(`<span><i class="bi bi-funnel me-1"></i>${ACL_NAMES[item.aclMode]}</span>`)
+            }
+            if (item.logEnabled) {
+                tags.push(`<span><i class="bi bi-journal-text me-1"></i>记录日志</span>`)
+            }
+            $list.append(`
+            <article class="np-card ${state[0]}">
+                <div class="stripe"></div>
+                <div class="card-top">
+                    <div class="d-flex align-items-center gap-2" style="min-width: 0">
+                        <h2 class="card-title"><a href="/proxy_edit.html?id=${item.id}">${escapeHtml(item.name)}</a></h2>
+                        <span class="badge-mode">HTTP</span>
+                    </div>
+                    <span class="state ${state[0]}"><span class="dot ${state[0]}"></span>${state[1]}</span>
+                </div>
+                <div class="mapping"><span class="from">${escapeHtml(address)}</span><span class="arrow">→</span><span>${escapeHtml(item.exitName)}</span></div>
+                <div class="kv-grid">
+                    <div class="kv"><span class="k">入网</span><span class="v">${item.inLen}</span></div>
+                    <div class="kv"><span class="k">出网</span><span class="v">${item.outLen}</span></div>
+                    <div class="kv"><span class="k">当前连接</span><span class="v">${item.connCount}</span></div>
+                </div>
+                <div class="d-flex flex-wrap gap-3 small text-secondary">${tags.join("")}</div>
+                ${item.error ? `<div class="card-error">${escapeHtml(item.error)}</div>` : ""}
+                <div class="card-foot">
+                    <span class="meta"><i class="bi bi-hdd-network me-1"></i>${item.exitClientId > 0 ? "经过客户端访问目标" : "由服务端直接访问目标"}</span>
+                    <div class="actions">
+                        <a class="ibtn" href="/proxy_log.html?id=${item.id}" aria-label="访问日志" title="访问日志"><i class="bi bi-journal-text"></i></a>
+                        <button type="button" class="ibtn" onclick="onSetStateClick(${item.id})" aria-label="${item.isEnabled ? "停用" : "启用"}" title="${item.isEnabled ? "停用" : "启用"}">
+                            <i class="bi ${item.isEnabled ? "bi-pause-fill" : "bi-play-fill"}"></i>
+                        </button>
+                        <button type="button" class="ibtn danger" onclick="onDeleteClick(${item.id})" aria-label="删除" title="删除">
+                            <i class="bi bi-trash3"></i>
+                        </button>
+                        <a class="ibtn accent" href="/proxy_edit.html?id=${item.id}" aria-label="编辑" title="编辑"><i class="bi bi-pencil-square"></i></a>
+                    </div>
+                </div>
+            </article>
+          `)
+        })
+    }
+
+    /**
+     * 删除点击事件
+     */
+    function onDeleteClick(id) {
+        if (!confirm("确定删除？访问日志和流量统计也会一起删除。")) {
+            return
+        }
+        $.ajaxByData("/api/proxy/delete?id=" + id).success(() => {
+            init()
+        }).delete()
+    }
+
+    /**
+     * 修改可用状态
+     */
+    function onSetStateClick(id) {
+        $.ajaxByData("/api/proxy/toggle_enable?id=" + id).success(() => {
+            init()
+        }).put()
+    }
+</script>
+</body>
+</html>

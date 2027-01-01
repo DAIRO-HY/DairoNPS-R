@@ -8,6 +8,7 @@ mod forward;
 mod model;
 mod nps;
 mod nps_error;
+mod proxy;
 mod udp_relay;
 mod util;
 mod web;
@@ -37,6 +38,9 @@ async fn main() -> tokio::io::Result<()> {
 
     //开启域名解析监听
     domain::ready();
+
+    //开启正向代理监听
+    proxy::ready();
 
     //等待程序推出
     application::SHUTDOWN_NOTIFY.notified().await;

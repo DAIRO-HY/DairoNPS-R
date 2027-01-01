@@ -79,7 +79,7 @@
     function init() {
         $("#tbody").empty()
         let flag = getParam("flag")
-        setPageSub(flag === "forward" ? "端口转发的连接" : flag === "nps" ? "隧道的连接" : "全部连接")
+        setPageSub(flag === "forward" ? "端口转发的连接" : flag === "nps" ? "隧道的连接" : flag === "proxy" ? "正向代理的连接" : "全部连接")
         $("form").ajaxByForm("/api/bridge/list?value=" + flag).success(data => {
             fillData(data)
         }).get()
@@ -94,7 +94,7 @@
             $tbody.append(`
                 <tr>
                     <td class="font-monospace text-secondary">${item.tag}</td>
-                    <td>${item.name}</td>
+                    <td>${escapeHtml(item.name)}</td>
                     <td><span class="badge-mode ${String(item.mode).toUpperCase().includes("UDP") ? "udp" : ""}">${item.mode}</span></td>
                     <td class="font-monospace text-nowrap"><span style="color: var(--np-cyan)">${item.inLen}</span> / <span style="color: var(--np-purple)">${item.outLen}</span></td>
                     <td class="font-monospace">${item.ip}</td>

@@ -8,3 +8,4 @@ pub mod forward;
 pub mod bridge;
 pub mod domain;
 pub mod param_error;
+pub mod proxy;

@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 struct Assets;
 
 // VERSION 数据库版本号
-const VERSION: i32 = 5;
+const VERSION: i32 = 6;
 
 /// 数据库文件名
 const DB_FILE_NAME: &str = "dairo-nps.sqlite";
@@ -83,15 +83,8 @@ async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
         .await
         .unwrap_or(0);
 
-    //创建表
-    create_table(&mut ctx).await?;
-    if version < 1{
-
-        //第一次创建数据库时往系统配置表插入一条数据
-        sqlx::query("insert into system_config(in_len,out_len)values(0,0)")
-            .execute(&mut ctx)
-            .await?;
-    }
+    //先升级已有的表,再创建表
+    //顺序不能反: DDL里可能有新字段的索引(例如traffic_stats的proxy_id),旧表还没有这个字段时执行DDL会报错
     if version >= 1 && version < 2 {
         //3.0.0开始所有隧道默认加密,去掉隧道的加密开关字段
         let has_column: i64 = sqlx::query_scalar(
@@ -120,6 +113,20 @@ async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
         //3.0.0开始支持域名解析,TCP隧道和TCP端口转发可以只通过域名访问,服务端端口改为可以不填
         rebuild_table(&mut ctx, "channel", "channel.sql").await?;
         rebuild_table(&mut ctx, "forward", "forward.sql").await?;
+    }
+
+    if version >= 1 && version < 6 {
+        //3.1.0开始支持正向代理,流量统计表新增proxy_id字段
+        rebuild_table(&mut ctx, "traffic_stats", "traffic_stats.sql").await?;
+    }
+
+    //创建表(新版本新增的表)
+    create_table(&mut ctx).await?;
+    if version < 1 {
+        //第一次创建数据库时往系统配置表插入一条数据
+        sqlx::query("insert into system_config(in_len,out_len)values(0,0)")
+            .execute(&mut ctx)
+            .await?;
     }
 
     //设置数据库版本号(版本号没变时不写库,否则build.rs监听的数据库文件每次都会变,导致每次编译都重跑build.rs)
@@ -181,6 +188,9 @@ async fn rebuild_table_in_tx(ctx: &mut DbContext, table: &str, ddl_file: &str) -
     sqlx::query(&format!("drop table {}", old_table))
         .execute(&mut *ctx)
         .await?;
+
+    //索引在改名时跟着旧表走了,建新表时因为同名索引已存在而被跳过,删除旧表后索引也没了,这里再执行一次DDL把索引建回来
+    execute_sql_file(ctx, ddl_file).await?;
     Ok(())
 }
 
@@ -193,6 +203,8 @@ async fn create_table(ctx: &mut DbContext) -> Result<(), Box<dyn Error>> {
         "system_config.sql",
         "forward.sql",
         "domain.sql",
+        "proxy.sql",
+        "proxy_log.sql",
     ] {
         execute_sql_file(ctx, sql_file).await?;
     }

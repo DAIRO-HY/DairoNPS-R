@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-bs-theme="dark">
+<head>
+    {{template include/head}}
+    <title>正向代理编辑/添加</title>
+</head>
+<body>
+{{template include/top-bar}}
+<div id="noAuthWarn" class="alert alert-warning app-alert" role="alert" style="display: none">
+    <i class="bi bi-exclamation-triangle me-2"></i>没有设置密码：代理端口放在公网上时，任何人都可以使用，很容易被扫描到并被滥用。建议设置密码，或者只开放给可信的网络。
+</div>
+{{template include/data_len_chart}}
+{{template include/speed_chart}}
+<div class="m-3 panel form-panel">
+    <form action="/api/proxy/edit">
+        <input type="hidden" name="id" value="0">
+        <div class="row row-cols-1 row-cols-sm-2">
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">代理名称</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="name" autocomplete="off">
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">端口</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="serverPort" placeholder="例如 1883" autocomplete="off">
+                        <div class="form-text" id="addressTip"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">出口</label>
+                    <div class="col-8">
+                        <select class="form-select" name="exitClientId" onchange="onOptionChange()">
+                            <option value="0">NPS服务器</option>
+                        </select>
+                        <div class="form-text">选择客户端时，经过这个客户端所在的网络访问目标（域名由客户端解析）</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">禁止访问内网</label>
+                    <div class="col-8 pt-2">
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="denyPrivate" id="denyPrivateOn" value="true">
+                            <label class="form-check-label" for="denyPrivateOn">禁止</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="denyPrivate" id="denyPrivateOff" value="false">
+                            <label class="form-check-label" for="denyPrivateOff">允许</label>
+                        </div>
+                        <div class="form-text">禁止通过代理访问本机（例如NPS后台）和局域网地址</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">用户名</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="username" placeholder="不填表示不需要密码" autocomplete="off" oninput="onOptionChange()">
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">密码</label>
+                    <div class="col-8">
+                        <div class="input-group">
+                            <input type="text" class="form-control font-mono" name="password" autocomplete="off" oninput="onOptionChange()">
+                            <button class="btn btn-outline-secondary" type="button" onclick="onGeneratePasswordClick()">生成</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">域名黑白名单</label>
+                    <div class="col-8 pt-2">
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="aclMode" id="aclOff" value="0" onchange="onOptionChange()">
+                            <label class="form-check-label" for="aclOff">关闭</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="aclMode" id="aclWhite" value="1" onchange="onOptionChange()">
+                            <label class="form-check-label" for="aclWhite">白名单</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="aclMode" id="aclBlack" value="2" onchange="onOptionChange()">
+                            <label class="form-check-label" for="aclBlack">黑名单</label>
+                        </div>
+                        <div class="form-text" id="aclTip"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2" id="aclListDiv">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">名单</label>
+                    <div class="col-8">
+                        <textarea class="form-control font-mono small" name="aclList" rows="6"
+                                  placeholder="一行一个，例如：&#10;docker.io&#10;*.docker.io&#10;1.2.3.4"></textarea>
+                        <div class="form-text">example.com 只匹配这个域名，*.example.com 匹配它的所有子域名（不包括 example.com 本身），也可以填写IP</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">访问日志</label>
+                    <div class="col-8 pt-2">
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="logEnabled" id="logOn" value="true" onchange="onOptionChange()">
+                            <label class="form-check-label" for="logOn">记录</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="logEnabled" id="logOff" value="false" onchange="onOptionChange()">
+                            <label class="form-check-label" for="logOff">不记录</label>
+                        </div>
+                        <div class="form-text">记录访问的域名、端口、时间、流量，被拒绝的请求也会记录</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2" id="logDaysDiv">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">日志保存天数</label>
+                    <div class="col-8">
+                        <input type="number" class="form-control" name="logDays" min="1" max="365" autocomplete="off">
+                        <div class="form-text">超过天数的日志每小时自动删除一次</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2 detail-only">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">入网流量</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="inLen" disabled>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2 detail-only">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">出网流量</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="outLen" disabled>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2 detail-only">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">启用状态</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="isEnabled" disabled>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2 detail-only">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">创建时间</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="createdAt" disabled>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">备注</label>
+                    <div class="col-8">
+                        <textarea class="form-control" name="remark"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div>
+            <div class="text-end mt-3">
+                <button type="button" class="btn btn-primary" onclick="onSubmitClick()">提交</button>
+            </div>
+        </div>
+    </form>
+</div>
+<script>
+    const proxyId = getParam("id", "0")
+
+    $(function () {
+        setPageSub("正向代理")
+        if (proxyId !== "0") {
+            showDataLenChart(0, 0, 0, proxyId)
+            showSpeedChart({proxyId})
+            addNavBtn("访问日志", () => {
+                window.location.href = "/proxy_log.html?id=" + proxyId
+            })
+        } else {
+            $(".detail-only").hide()
+        }
+        $("input[name=serverPort]").on("input", showAddressTip)
+
+        //先加载客户端列表,再填充数据,否则选中的出口客户端显示不出来
+        $.ajaxByData("/api/client/list").success(clients => {
+            const $select = $("select[name=exitClientId]")
+            clients.forEach(it => {
+                $select.append(`<option value="${it.id}">客户端：${escapeHtml(it.name)}${it.isOnline ? "" : "（离线）"}</option>`)
+            })
+            getDetail()
+        }).get()
+    })
+
+    /**
+     * 获取初始数据
+     */
+    function getDetail() {
+        $.ajaxByData("/api/proxy/detail?id=" + proxyId)
+            .success(data => {
+                $("form").bindValue(data)
+                onOptionChange()
+                showAddressTip()
+            }).get()
+    }
+
+    /**
+     * 根据选项显示/隐藏相关的输入框和提示
+     */
+    function onOptionChange() {
+        const aclMode = $("input[name=aclMode]:checked").val()
+        $("#aclListDiv").toggle(aclMode === "1" || aclMode === "2")
+        $("#aclTip").text(aclMode === "1" ? "只允许访问名单里的域名" : aclMode === "2" ? "不允许访问名单里的域名（直接用IP访问可以绕过黑名单）" : "")
+        $("#logDaysDiv").toggle($("input[name=logEnabled]:checked").val() === "true")
+        const noAuth = $("input[name=username]").val().trim() === "" && $("input[name=password]").val() === ""
+        $("#noAuthWarn").toggle(noAuth)
+    }
+
+    /**
+     * 显示代理地址
+     */
+    function showAddressTip() {
+        const port = $("input[name=serverPort]").val().trim()
+        $("#addressTip").text(port ? `代理地址：${location.hostname}:${port}` : "")
+    }
+
+    /**
+     * 生成随机密码
+     */
+    function onGeneratePasswordClick() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+        const bytes = new Uint32Array(20)
+        crypto.getRandomValues(bytes)
+        $("input[name=password]").val(Array.from(bytes, it => chars[it % chars.length]).join(""))
+        onOptionChange()
+    }
+
+    /**
+     * 表单提交点击事件
+     */
+    function onSubmitClick() {
+        $("form").ajaxByForm().success(() => {
+            window.location = "/proxy_list.html"
+        }).post()
+    }
+</script>
+</body>
+</html>

@@ -190,6 +190,12 @@ pub struct CountingStream<S> {
     counter: Counter,
 }
 
+impl<S> CountingStream<S> {
+    pub fn new(inner: S, counter: Counter) -> Self {
+        Self { inner, counter }
+    }
+}
+
 impl<S: AsyncRead + Unpin> AsyncRead for CountingStream<S> {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
         let start = buf.filled().len();

@@ -57,3 +57,6 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 
 #域名解析:读取证书里的域名和到期时间
 x509-parser = "0.17"
+
+#正向代理:解析Proxy-Authorization认证信息
+base64 = "0.22"

@@ -70,6 +70,7 @@ async fn collect_data(
             forward_id: *forward_id,
             client_id: 0,
             channel_id: 0,
+            proxy_id: 0,
             date: now,
             in_len: (current_data_io.in_len - pre_len.in_len) as i64, //计算数据长度差
             out_len: (current_data_io.out_len - pre_len.out_len) as i64,

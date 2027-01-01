@@ -121,3 +121,45 @@ pub struct DomainEdit {
 
     pub remark: Option<String>,
 }
+
+/// 正向代理编辑信息
+#[derive(Debug, Default, Serialize, Deserialize, Validate)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyEdit {
+    pub id: i64,
+
+    #[validate(length(min = 1, max = 32, message = "名称不能为空;长度不能超过32位"))]
+    pub name: String,
+
+    /// 监听端口
+    pub server_port: Option<String>,
+
+    /// 出口 0:NPS服务器 大于0:客户端id
+    pub exit_client_id: i64,
+
+    /// 认证用户名,用户名和密码都不填表示不需要认证
+    #[validate(length(max = 64, message = "用户名长度不能超过64位"))]
+    pub username: Option<String>,
+
+    /// 认证密码
+    #[validate(length(max = 64, message = "密码长度不能超过64位"))]
+    pub password: Option<String>,
+
+    /// 域名黑白名单 0:关闭 1:白名单 2:黑名单
+    pub acl_mode: i64,
+
+    /// 域名名单,一行一个
+    pub acl_list: Option<String>,
+
+    /// 禁止访问内网地址
+    pub deny_private: bool,
+
+    /// 是否记录访问日志
+    pub log_enabled: bool,
+
+    /// 日志保存天数
+    #[validate(range(min = 1, max = 365, message = "日志保存天数必须在1~365之间"))]
+    pub log_days: i64,
+
+    pub remark: Option<String>,
+}

@@ -22,6 +22,13 @@ String.prototype.endWith = function (str) {
     return true;
 };
 
+/**
+ * 转义HTML特殊字符,显示用户或外部输入的内容(例如代理访问的域名)时使用
+ */
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, it => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[it])
+}
+
 Date.prototype.format = function (pattern = "yyyy-MM-dd hh:mm:ss") {
     const o = {
         "M+": this.getMonth() + 1, // month

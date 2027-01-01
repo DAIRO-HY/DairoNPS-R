@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-bs-theme="dark">
+<head>
+    {{template include/head}}
+    <title>访问日志</title>
+</head>
+<body>
+{{template include/top-bar}}
+<form class="panel filter-bar" onsubmit="onSearchClick(); return false">
+    <div class="seg" id="rangeSeg" role="group" aria-label="时间范围">
+        <button type="button" data-range="1h">1小时</button>
+        <button type="button" data-range="1d">今天</button>
+        <button type="button" data-range="7d">7天</button>
+        <button type="button" data-range="all" class="active">全部</button>
+    </div>
+    <div class="filter-item">
+        <label for="hostInput">域名</label>
+        <input type="text" class="form-control" id="hostInput" name="host" placeholder="包含的关键字" autocomplete="off">
+    </div>
+    <div class="filter-item">
+        <label for="ipInput">来源IP</label>
+        <input type="text" class="form-control" id="ipInput" name="ip" autocomplete="off">
+    </div>
+    <div class="filter-item">
+        <label for="resultSelect">结果</label>
+        <select class="form-select" id="resultSelect" name="result" onchange="onSearchClick()">
+            <option value="">全部</option>
+            <option value="0">进行中</option>
+            <option value="1">成功</option>
+            <option value="2">黑白名单拒绝</option>
+            <option value="3">认证失败</option>
+            <option value="4">连接失败</option>
+            <option value="5">禁止访问内网</option>
+        </select>
+    </div>
+    <button type="submit" class="btn btn-primary">查询</button>
+    <span class="filter-count" id="totalText"></span>
+</form>
+<div class="m-3 panel px-3 py-2">
+    <div class="d-flex align-items-center justify-content-between mt-1 mb-2">
+        <div class="fw-semibold">访问最多的域名</div>
+        <div class="small text-secondary">点击域名可以只看这个域名的日志</div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-1">
+            <thead>
+            <tr>
+                <th>域名</th>
+                <th class="text-end">次数</th>
+                <th class="text-end">被拒绝/失败</th>
+                <th class="text-end">流量</th>
+            </tr>
+            </thead>
+            <tbody id="topBody"></tbody>
+        </table>
+    </div>
+</div>
+<div class="m-3 panel px-3 py-2">
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+            <tr>
+                <th>时间</th>
+                <th>来源</th>
+                <th>方法</th>
+                <th>目标</th>
+                <th>结果</th>
+                <th>入出网流量</th>
+                <th>持续</th>
+            </tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+        </table>
+    </div>
+    <div class="d-flex align-items-center justify-content-between py-2">
+        <span class="small text-secondary" id="pageText"></span>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="prevBtn" onclick="onPageClick(-1)">上一页</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="nextBtn" onclick="onPageClick(1)">下一页</button>
+        </div>
+    </div>
+</div>
+<script>
+    const proxyId = getParam("id", "0")
+    const PAGE_SIZE = 50
+    let page = 1
+    let range = "all"
+
+    $(function () {
+        addNavBtn("清空日志", onClearClick)
+        $.ajaxByData("/api/proxy/detail?id=" + proxyId).success(data => {
+            setPageSub("正向代理：" + data.name + (data.logEnabled ? "" : "（日志记录已关闭）"))
+        }).get()
+        $("#rangeSeg button").on("click", function () {
+            $("#rangeSeg button").removeClass("active")
+            $(this).addClass("active")
+            range = $(this).data("range")
+            onSearchClick()
+        })
+        onSearchClick()
+    })
+
+    /**
+     * 当前的查询条件
+     */
+    function getQuery() {
+        const now = Date.now()
+        let startTime = 0
+        if (range === "1h") {
+            startTime = now - 60 * 60 * 1000
+        } else if (range === "1d") {
+            const today = new Date()
+            today.setHours(0, 0, 0, 0)
+            startTime = today.getTime()
+        } else if (range === "7d") {
+            startTime = now - 7 * 24 * 60 * 60 * 1000
+        }
+        return {
+            proxyId,
+            startTime,
+            endTime: 0,
+            host: $("#hostInput").val().trim(),
+            ip: $("#ipInput").val().trim(),
+            result: $("#resultSelect").val(),
+        }
+    }
+
+    function onSearchClick() {
+        page = 1
+        loadTop()
+        loadLog()
+    }
+
+    function onPageClick(delta) {
+        page = Math.max(1, page + delta)
+        loadLog()
+    }
+
+    /**
+     * 访问最多的域名
+     */
+    function loadTop() {
+        $.ajaxByData("/api/proxy/log_top").addAll(getQuery()).success(data => {
+            const $body = $("#topBody").empty()
+            if (data.length === 0) {
+                $body.append(`<tr><td colspan="4" class="text-center text-secondary py-3">没有数据</td></tr>`)
+            }
+            data.forEach(it => {
+                $body.append(`
+                <tr>
+                    <td class="font-mono"><a href="javascript:void(0)" class="top-host">${escapeHtml(it.host)}</a></td>
+                    <td class="text-end font-mono">${it.count}</td>
+                    <td class="text-end font-mono ${it.denied > 0 ? "text-warning" : "text-secondary"}">${it.denied}</td>
+                    <td class="text-end font-mono">${it.dataLen}</td>
+                </tr>`)
+            })
+            $body.find(".top-host").on("click", function () {
+                $("#hostInput").val($(this).text())
+                onSearchClick()
+            })
+        }).get()
+    }
+
+    /**
+     * 日志列表
+     */
+    function loadLog() {
+        $.ajaxByData("/api/proxy/log_list").addAll({...getQuery(), page, pageSize: PAGE_SIZE}).success(data => {
+            const $body = $("#logBody").empty()
+            if (data.list.length === 0) {
+                $body.append(`<tr><td colspan="7" class="text-center text-secondary py-5">没有访问日志</td></tr>`)
+            }
+            data.list.forEach(it => {
+                const cls = it.result === 0 ? "text-info" : it.result === 1 ? "text-success" : it.result === 4 ? "text-danger" : "text-warning"
+                const user = it.username ? `<div class="small text-secondary">${escapeHtml(it.username)}</div>` : ""
+                const error = it.error ? `<div class="small text-secondary text-break">${escapeHtml(it.error)}</div>` : ""
+                $body.append(`
+                <tr>
+                    <td class="font-mono text-nowrap">${it.time}</td>
+                    <td class="font-mono">${escapeHtml(it.ip)}${user}</td>
+                    <td class="font-mono">${escapeHtml(it.method)}</td>
+                    <td class="font-mono text-break">${escapeHtml(it.target)}</td>
+                    <td><span class="${cls}">${it.result === 0 ? '<span class="dot on me-1"></span>' : ""}${it.resultName}</span>${error}</td>
+                    <td class="font-mono text-nowrap"><span style="color: var(--np-cyan)">${it.inLen}</span> / <span style="color: var(--np-purple)">${it.outLen}</span></td>
+                    <td class="font-mono text-nowrap">${it.duration}</td>
+                </tr>`)
+            })
+            const pageCount = Math.max(1, Math.ceil(data.total / PAGE_SIZE))
+            $("#totalText").text(`共 ${data.total} 条`)
+            $("#pageText").text(`第 ${page} / ${pageCount} 页`)
+            $("#prevBtn").prop("disabled", page <= 1)
+            $("#nextBtn").prop("disabled", page >= pageCount)
+        }).get()
+    }
+
+    /**
+     * 清空日志
+     */
+    function onClearClick() {
+        if (!confirm("确定清空这个代理的所有访问日志？清空后无法恢复。")) {
+            return
+        }
+        $.ajaxByData("/api/proxy/log_clear?proxyId=" + proxyId).success(() => {
+            onSearchClick()
+        }).delete()
+    }
+</script>
+</body>
+</html>

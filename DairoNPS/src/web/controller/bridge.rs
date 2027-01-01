@@ -1,9 +1,9 @@
-use crate::dao::{channel_dao, client_dao, forward_dao};
+use crate::dao::{channel_dao, client_dao, forward_dao, proxy_dao};
 use crate::extension::number::NumberExtension;
 use crate::nps::TCPBridging;
 use lib_np_common::time_util;
 use crate::web::controller::bridge::model::BridgeList;
-use crate::{forward, nps};
+use crate::{forward, nps, proxy};
 use hyperoute_macro::{GET, PUT};
 use rand::distr::SampleString;
 use std::cmp::Ordering::{Equal, Greater, Less};
@@ -100,14 +100,52 @@ pub async fn list(value: String) -> Vec<BridgeList> {
             .collect::<Vec<_>>()
     };
 
+    let proxy_list = || async {
+        //正向代理id对应的名称
+        let proxy_id_name: HashMap<i64, String> = proxy_dao::select_all(&mut lib_db::get_context())
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|it| (it.id, it.name))
+            .collect();
+
+        // 正向代理的连接列表(一条到目标的连接算一个)
+        let mut proxy_bridges: Vec<(u64, proxy::ProxyBridging)> = proxy::PROXY_BRIDGING_MAP
+            .iter()
+            .map(|it| (*it.key(), it.value().clone()))
+            .collect();
+        proxy_bridges.sort_by_key(|(_, it)| it.create_time);
+        proxy_bridges.truncate(100); //只取前100条数据
+        proxy_bridges
+            .iter()
+            .map(|(tag, it)| BridgeList {
+                tag: *tag,
+                name: format!(
+                    "{} → {}",
+                    proxy_id_name.get(&it.proxy_id).map(String::as_str).unwrap_or_default(),
+                    it.target
+                ),
+                mode: "代理",
+                ip: it.ip.clone(),
+                in_len: it.data_len.load_in().data_size(),
+                out_len: it.data_len.load_out().data_size(),
+                alive_time: now.saturating_sub(it.create_time).time_format(),
+                idle_time: now.saturating_sub(it.last_rw_time.load(Ordering::Relaxed)).time_format(),
+            })
+            .collect::<Vec<_>>()
+    };
+
     let mut list = Vec::new();
     if value == "nps" {
         list.extend(nps_list().await);
     } else if value == "forward" {
         list.extend(forward_list().await);
+    } else if value == "proxy" {
+        list.extend(proxy_list().await);
     } else {
         list.extend(nps_list().await);
         list.extend(forward_list().await);
+        list.extend(proxy_list().await);
     }
     list.sort_by(|p1, p2| {
         if p1.alive_time > p2.alive_time {
@@ -127,6 +165,8 @@ pub async fn broken(value: u64) {
     if let Some(bridging) = nps::CHANNEL_BRIDGING_MAP.get(&value) {
         bridging.closer.notify_waiters();
     } else if let Some(bridging) = forward::FORWARD_BRIDGING_MAP.get(&value) {
+        bridging.closer.notify_waiters();
+    } else if let Some(bridging) = proxy::PROXY_BRIDGING_MAP.get(&value) {
         bridging.closer.notify_waiters();
     } else {
     }

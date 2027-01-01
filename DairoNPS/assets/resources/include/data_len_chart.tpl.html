@@ -47,6 +47,7 @@
      * 数据流量统计报表目标端口转发ID
      */
     let dataSizeChartForwardId = 0
+    let dataSizeChartProxyId = 0
 
     /**
      * 显示数据流量统计报表
@@ -54,10 +55,11 @@
      * @param channelId 隧道ID
      * @param forwardId 端口转发ID
      */
-    function showDataLenChart(clientId = 0, channelId = 0, forwardId = 0) {
+    function showDataLenChart(clientId = 0, channelId = 0, forwardId = 0, proxyId = 0) {
         dataSizeChartClientId = clientId
         dataSizeChartChannelId = channelId
         dataSizeChartForwardId = forwardId
+        dataSizeChartProxyId = proxyId
         onDataSizeChartDateRangeClick("1m")
     }
 
@@ -153,6 +155,7 @@
                 clientId: dataSizeChartClientId,
                 channelId: dataSizeChartChannelId,
                 forwardId: dataSizeChartForwardId,
+                proxyId: dataSizeChartProxyId,
                 startTime: start,
                 endTime: end,
             })

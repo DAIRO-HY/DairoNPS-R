@@ -1,5 +1,5 @@
 use crate::{application, biz_errorf};
-use crate::dao::{channel_dao, domain_dao, forward_dao};
+use crate::dao::{channel_dao, domain_dao, forward_dao, proxy_dao};
 use crate::web::biz_error::BizError;
 use sqlx_context::DbContext;
 
@@ -23,11 +23,17 @@ pub async fn check_port(
 ) -> Result<(), BizError> {
     match (mode, port) {
         (MODE_TCP, None) => Ok(()),
-        (MODE_TCP, Some(port)) => check_tcp_port(ctx, port, exclude_channel_id, exclude_forward_id).await,
+        (MODE_TCP, Some(port)) => check_tcp_port(ctx, port, exclude_channel_id, exclude_forward_id, 0).await,
         (MODE_UDP, None) => Err(port_error("UDP协议里没有域名，只能通过端口访问，请填写端口。")),
         (MODE_UDP, Some(port)) => check_udp_port(ctx, port, exclude_channel_id, exclude_forward_id).await,
         _ => Err(biz_errorf!("不支持的模式:{}", mode)),
     }
+}
+
+/// 检查正向代理的端口是否已被占用
+/// - exclude_proxy_id 排除的正向代理id(编辑正向代理时排除自己)
+pub async fn check_proxy_port(ctx: &mut DbContext, port: i64, exclude_proxy_id: i64) -> Result<(), BizError> {
+    check_tcp_port(ctx, port, 0, 0, exclude_proxy_id).await
 }
 
 /// 检查域名解析的端口是否可以使用
@@ -56,6 +62,9 @@ pub async fn check_domain_port(
     if forward_dao::count_by_server_port(ctx, port, MODE_TCP, 0).await.map_err(db_error)? > 0 {
         return Err(error("该端口已被TCP端口转发占用，请换一个端口。"));
     }
+    if proxy_dao::count_by_server_port(ctx, port, 0).await.map_err(db_error)? > 0 {
+        return Err(error("该端口已被正向代理占用，请换一个端口。"));
+    }
 
     //同一个端口已经被其他域名用作另一种协议
     if is_https {
@@ -68,12 +77,13 @@ pub async fn check_domain_port(
     Ok(())
 }
 
-/// 检查TCP端口是否已被占用(系统端口、TCP隧道、TCP端口转发、域名解析)
+/// 检查TCP端口是否已被占用(系统端口、TCP隧道、TCP端口转发、正向代理、域名解析)
 async fn check_tcp_port(
     ctx: &mut DbContext,
     port: i64,
     exclude_channel_id: i64,
     exclude_forward_id: i64,
+    exclude_proxy_id: i64,
 ) -> Result<(), BizError> {
     check_range(port)?;
     let args = &application::ARGS;
@@ -85,6 +95,9 @@ async fn check_tcp_port(
     }
     if forward_dao::count_by_server_port(ctx, port, MODE_TCP, exclude_forward_id).await.map_err(db_error)? > 0 {
         return Err(port_error("该端口已被其他端口转发占用，请换一个端口。"));
+    }
+    if proxy_dao::count_by_server_port(ctx, port, exclude_proxy_id).await.map_err(db_error)? > 0 {
+        return Err(port_error("该端口已被正向代理占用，请换一个端口。"));
     }
     let domain_count = domain_dao::count_by_http_port(ctx, port, 0).await.map_err(db_error)?
         + domain_dao::count_by_https_port(ctx, port, 0).await.map_err(db_error)?;
