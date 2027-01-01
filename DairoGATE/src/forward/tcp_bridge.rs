@@ -23,7 +23,7 @@ pub struct TcpBridgeParam {
 /**
  * 开始会话
  * @param client 客户端DTO
- * @param channel 隧道信息
+ * @param npc_tunnel 隧道信息
  * @param proxySocket 代理服务端Socket
  * @param clientSocket 内网穿透客户端Socket
  */

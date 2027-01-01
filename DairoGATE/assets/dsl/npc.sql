@@ -1,8 +1,8 @@
 -- 通过key获取客户端
 -- @name select_by_key
 -- @param key:String
--- @return Client
-select * from client where key = :key;
+-- @return Npc
+select * from npc where key = :key;
 
 -- ------------------------------
 
@@ -10,7 +10,7 @@ select * from client where key = :key;
 -- @name toggle_enable
 -- @param id:i64
 -- @param is_enabled:bool
-update client set is_enabled = :is_enabled where id = :id;
+update npc set is_enabled = :is_enabled where id = :id;
 
 -- ------------------------------
 
@@ -18,10 +18,10 @@ update client set is_enabled = :is_enabled where id = :id;
 -- @name set_connection_info
 -- @param id:i64
 -- @param ip:String
--- @param client_version:String
+-- @param npc_version:String
 -- @param device:String
 -- @param last_login_date:i64
-update client set ip = :ip, client_version = :client_version, device = :device, last_login_date = :last_login_date where id = :id;
+update npc set ip = :ip, npc_version = :npc_version, device = :device, last_login_date = :last_login_date where id = :id;
 
 -- ------------------------------
 
@@ -30,4 +30,4 @@ update client set ip = :ip, client_version = :client_version, device = :device, 
 -- @param id:i64
 -- @param in_len:i64
 -- @param out_len:i64
-update client set in_len = in_len + :in_len, out_len = out_len + :out_len where id = :id;
+update npc set in_len = in_len + :in_len, out_len = out_len + :out_len where id = :id;

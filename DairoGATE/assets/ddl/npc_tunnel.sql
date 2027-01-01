@@ -1,8 +1,8 @@
 -- 隧道表
-CREATE TABLE IF NOT EXISTS channel
+CREATE TABLE IF NOT EXISTS npc_tunnel
 (
     id               INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-    client_id        INTEGER                           NOT NULL,           -- 客户端id
+    npc_id           INTEGER                           NOT NULL,           -- 穿透客户端id
     name             VARCHAR(32)                       NOT NULL,
     mode             INTEGER                           NOT NULL,           -- 隧道模式, 1:TCP  2:UDP
     server_port      INTEGER,                                              -- 服务器端端口(TCP隧道可以不填,只通过域名访问)

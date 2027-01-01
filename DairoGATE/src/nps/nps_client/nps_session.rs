@@ -1,8 +1,8 @@
-use crate::dao::client_dao;
-use crate::dao::client_dao::Client;
+use crate::dao::npc_dao;
+use crate::dao::npc_dao::Npc;
 use crate::nps;
 use crate::nps::nps_proxy::tcp_proxy;
-use crate::nps::ClientLive;
+use crate::nps::NpcLive;
 use crate::nps_error::NpsError;
 use lib_np_common::crypto::{CipherReader, CipherWriter, InstanceId, Master};
 use lib_np_common::{head_flag, time_util};
@@ -52,19 +52,19 @@ enum Register {
 // 保持客户端连接
 // - master 本次会话的主密钥
 pub async fn hold_on(
-    client: Client,
+    npc: Npc,
     master: Master,
     login: LoginInfo,
     reader: MainReader,
     mut writer: MainWriter,
 ) -> Result<(), NpsError> {
-    let client_id = client.id;
+    let npc_id = npc.id;
 
     //用来记录最后一次心跳时间
     let heart_time = Arc::new(AtomicU64::new(time_util::current_millis()));
     let (sender, receiver) = tokio::sync::mpsc::channel::<Vec<u8>>(1024);
     let closer = Arc::new(Notify::new());
-    let live = ClientLive {
+    let live = NpcLive {
         tcp_pool: Vec::new(),
         tcp_pool_notify: Arc::new(Notify::new()),
         sender,
@@ -74,11 +74,11 @@ pub async fn hold_on(
         session_id: NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed),
         instance_id: login.instance_id,
     };
-    if let Register::InUse = register(client_id, live).await {
+    if let Register::InUse = register(npc_id, live).await {
         //先登录的客户端优先,不能把正在使用的客户端挤掉线(例如远程电脑一旦掉线就无法再操控)
         println!(
-            "-->客户端:{}({}) 的秘钥正在被其他客户端使用,拒绝来自 {} 的登录",
-            client.name, client_id, login.ip
+            "-->穿透客户端:{}({}) 的秘钥正在被其他穿透客户端使用,拒绝来自 {} 的登录",
+            npc.name, npc_id, login.ip
         );
         writer.write_u8(head_flag::KEY_IN_USE).await?;
         writer.shutdown().await?;
@@ -86,12 +86,12 @@ pub async fn hold_on(
     }
 
     //登录成功之后才记录连接信息,被拒绝的客户端不能覆盖正在使用的客户端的信息
-    let _ = client_dao::set_connection_info(
+    let _ = npc_dao::set_connection_info(
         &mut lib_db::get_context(),
-        client_dao::SetConnectionInfoParam {
-            id: client_id,
+        npc_dao::SetConnectionInfoParam {
+            id: npc_id,
             ip: login.ip,
-            client_version: login.version,
+            npc_version: login.version,
             device: login.device,
             last_login_date: time_util::current_millis() as i64,
         },
@@ -100,15 +100,15 @@ pub async fn hold_on(
 
     //开启该客户端下所有隧道监听
     //客户端会话初始化失败时，如果直接抛出异常，会留下一条永远删不掉的记录。并且，之后调用 shutdown(id) 会一直等这条记录被删，永远等不到
-    //所以，一但客户端被添加到 CLIENT_LIVE_MAP 中，就不要直接抛出错误
-    if let Err(e) = tcp_proxy::ready_client(client_id).await{
-        remove_session(client_id).await;
+    //所以，一但客户端被添加到 NPC_LIVE_MAP 中，就不要直接抛出错误
+    if let Err(e) = tcp_proxy::ready_npc(npc_id).await{
+        remove_session(npc_id).await;
         return Err(e);
     }
-    let rs = start(client_id, reader, writer, closer, heart_time, receiver).await;
+    let rs = start(npc_id, reader, writer, closer, heart_time, receiver).await;
 
     //会话结束后,移除会话
-    remove_session(client_id).await;
+    remove_session(npc_id).await;
     rs
 }
 
@@ -117,20 +117,20 @@ pub async fn hold_on(
 /// - 在线,并且是同一个客户端实例(例如网络切换后重连): 关闭旧会话后登记
 /// - 在线,但是是其他客户端实例: 拒绝
 /// 检查和登记必须在同一把锁内完成,否则两个客户端同时登录时,后登录的仍然会把先登录的挤掉
-async fn register(client_id: i64, live: ClientLive) -> Register {
+async fn register(npc_id: i64, live: NpcLive) -> Register {
     loop {
-        let mut client_map = nps::CLIENT_LIVE_MAP.lock().await;
-        match client_map.get(&client_id) {
+        let mut npc_map = nps::NPC_LIVE_MAP.lock().await;
+        match npc_map.get(&npc_id) {
             None => {
-                client_map.insert(client_id, live);
+                npc_map.insert(npc_id, live);
                 return Register::Ok;
             }
             Some(old) if old.instance_id != live.instance_id => return Register::InUse,
             Some(old) => {
                 //同一个客户端实例重连,旧会话已经失效,关闭旧会话
-                //必须等旧会话从CLIENT_LIVE_MAP中移除之后再登记,否则旧会话结束时会把新会话一起移除
+                //必须等旧会话从NPC_LIVE_MAP中移除之后再登记,否则旧会话结束时会把新会话一起移除
                 old.closer.notify_waiters();
-                drop(client_map);
+                drop(npc_map);
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         }
@@ -139,7 +139,7 @@ async fn register(client_id: i64, live: ClientLive) -> Register {
 
 /// 开始会话
 async fn start(
-    client_id: i64,
+    npc_id: i64,
     mut reader: MainReader,
     mut writer: MainWriter,
     closer: Arc<Notify>,
@@ -150,7 +150,7 @@ async fn start(
     //发送登录成功标记及客户端id
     let mut data = Vec::with_capacity(1 + 8);
     data.push(head_flag::CONNECT_SUCCESS);
-    data.extend_from_slice(&client_id.to_be_bytes());
+    data.extend_from_slice(&npc_id.to_be_bytes());
     writer.write_all(&data).await?;
     let notified = closer.notified();
     tokio::pin!(notified);
@@ -185,47 +185,47 @@ async fn start(
 
 /**
  * 向客户端申请TCP连接池请求
- * @param clientId 客户端ID
+ * @param npcId 客户端ID
  * @param count 申请数量
  */
-pub async fn send_tcp_pool_request(client_id: i64, count: u8) {
+pub async fn send_tcp_pool_request(npc_id: i64, count: u8) {
     let tx = {
-        if let Some(client_live) = nps::CLIENT_LIVE_MAP.lock().await.get(&client_id) {
-            client_live.sender.clone()
+        if let Some(npc_live) = nps::NPC_LIVE_MAP.lock().await.get(&npc_id) {
+            npc_live.sender.clone()
         } else {
             return;
         }
     };
     tx.send(vec![head_flag::REQUEST_TCP_POOL, count])
         .await
-        .unwrap_or_else(|it| println!("-->往客户端发送数据失败:{:?}", it));
+        .unwrap_or_else(|it| println!("-->往穿透客户端发送数据失败:{:?}", it));
 }
 
 // 关闭客户端
-async fn remove_session(client_id: i64) {
+async fn remove_session(npc_id: i64) {
     //移除连接
-    nps::CLIENT_LIVE_MAP.lock().await.remove(&client_id);
+    nps::NPC_LIVE_MAP.lock().await.remove(&npc_id);
 
     //获取当前客户端下的所有隧道关闭监听器
-    let channel_ids: Vec<Arc<Notify>> = nps::CHANNEL_LIVE_MAP
+    let npc_tunnel_ids: Vec<Arc<Notify>> = nps::NPC_TUNNEL_LIVE_MAP
         .lock()
         .await
         .iter()
-        .filter(|(channel_id, channel_live)| channel_live.client_id == client_id)
-        .map(|(channel_id, channel_live)| channel_live.closer.clone())
+        .filter(|(npc_tunnel_id, npc_tunnel_live)| npc_tunnel_live.npc_id == npc_id)
+        .map(|(npc_tunnel_id, npc_tunnel_live)| npc_tunnel_live.closer.clone())
         .collect();
 
     // 关闭正在监听的隧道
-    channel_ids.iter().for_each(|it| it.notify_waiters());
+    npc_tunnel_ids.iter().for_each(|it| it.notify_waiters());
 }
 
 // 关闭一个客户端
-pub async fn shutdown(client_id: i64) -> io::Result<()> {
+pub async fn shutdown(npc_id: i64) -> io::Result<()> {
     loop {
-        let client_map = nps::CLIENT_LIVE_MAP.lock().await;
-        if let Some(client_live) = client_map.get(&client_id) {
-            client_live.closer.notify_waiters();
-            drop(client_map);
+        let npc_map = nps::NPC_LIVE_MAP.lock().await;
+        if let Some(npc_live) = npc_map.get(&npc_id) {
+            npc_live.closer.notify_waiters();
+            drop(npc_map);
 
             //这里很快就会被关闭，所以不需要设置过长的等待时间
             // println!("-->等待旧连接关闭...");
@@ -242,9 +242,9 @@ pub async fn shutdown(client_id: i64) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    fn new_live(instance: u8) -> ClientLive {
+    fn new_live(instance: u8) -> NpcLive {
         let (sender, _receiver) = tokio::sync::mpsc::channel::<Vec<u8>>(1);
-        ClientLive {
+        NpcLive {
             tcp_pool: Vec::new(),
             tcp_pool_notify: Arc::new(Notify::new()),
             sender,
@@ -256,15 +256,15 @@ mod tests {
         }
     }
 
-    /// 模拟一个在线的旧会话:收到关闭通知后才从CLIENT_LIVE_MAP中移除
-    async fn spawn_old_session(client_id: i64, instance: u8) -> Arc<Notify> {
+    /// 模拟一个在线的旧会话:收到关闭通知后才从NPC_LIVE_MAP中移除
+    async fn spawn_old_session(npc_id: i64, instance: u8) -> Arc<Notify> {
         let live = new_live(instance);
         let closer = live.closer.clone();
-        nps::CLIENT_LIVE_MAP.lock().await.insert(client_id, live);
+        nps::NPC_LIVE_MAP.lock().await.insert(npc_id, live);
         let notified = closer.clone();
         tokio::spawn(async move {
             notified.notified().await;
-            nps::CLIENT_LIVE_MAP.lock().await.remove(&client_id);
+            nps::NPC_LIVE_MAP.lock().await.remove(&npc_id);
         });
         closer
     }
@@ -273,18 +273,18 @@ mod tests {
     async fn first_login_wins_same_instance_replaces() {
         //没有在线时直接登记
         assert!(matches!(register(-1, new_live(1)).await, Register::Ok));
-        nps::CLIENT_LIVE_MAP.lock().await.remove(&-1);
+        nps::NPC_LIVE_MAP.lock().await.remove(&-1);
 
         //其他实例正在使用: 拒绝,并且旧会话不受影响
         spawn_old_session(-2, 1).await;
         assert!(matches!(register(-2, new_live(2)).await, Register::InUse));
-        assert_eq!(nps::CLIENT_LIVE_MAP.lock().await.get(&-2).unwrap().instance_id, [1u8; 16]);
+        assert_eq!(nps::NPC_LIVE_MAP.lock().await.get(&-2).unwrap().instance_id, [1u8; 16]);
 
         //同一个实例重连: 关闭旧会话后登记新会话
         let new = new_live(1);
         let new_session_id = new.session_id;
         let rs = tokio::time::timeout(Duration::from_secs(2), register(-2, new)).await;
         assert!(matches!(rs, Ok(Register::Ok)));
-        assert_eq!(nps::CLIENT_LIVE_MAP.lock().await.get(&-2).unwrap().session_id, new_session_id);
+        assert_eq!(nps::NPC_LIVE_MAP.lock().await.get(&-2).unwrap().session_id, new_session_id);
     }
 }

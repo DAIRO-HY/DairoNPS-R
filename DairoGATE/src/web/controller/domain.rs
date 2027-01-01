@@ -1,7 +1,7 @@
 use crate::dao::domain_dao::Domain;
-use crate::dao::{channel_dao, client_dao, domain_dao, forward_dao};
+use crate::dao::{npc_tunnel_dao, npc_dao, domain_dao, forward_dao};
 use crate::domain::header_rule::{self, EvalContext, HeaderConfig};
-use crate::domain::{cert, health, listener, upstream, TargetRef, DOMAIN_TABLE, TARGET_CHANNEL, TARGET_FORWARD};
+use crate::domain::{cert, health, listener, upstream, TargetRef, DOMAIN_TABLE, TARGET_NPC_TUNNEL, TARGET_FORWARD};
 use crate::extension::number::NumberExtension;
 use crate::web::biz_error::BizError;
 use crate::web::filter::request_headers::RequestHeaders;
@@ -25,19 +25,19 @@ struct TargetInfo {
 
 /// 查询所有隧道和端口转发的名称,key为 (目标类型, 目标ID)
 async fn select_targets(ctx: &mut sqlx_context::DbContext) -> HashMap<(i64, i64), TargetInfo> {
-    let client_id_name: HashMap<i64, String> = client_dao::select_all(ctx)
+    let npc_id_name: HashMap<i64, String> = npc_dao::select_all(ctx)
         .await
         .unwrap_or_default()
         .into_iter()
         .map(|it| (it.id, it.name))
         .collect();
     let mut targets = HashMap::new();
-    for it in channel_dao::select_all(ctx).await.unwrap_or_default() {
-        let client_name = client_id_name.get(&it.client_id).map(String::as_str).unwrap_or("未知");
+    for it in npc_tunnel_dao::select_all(ctx).await.unwrap_or_default() {
+        let npc_name = npc_id_name.get(&it.npc_id).map(String::as_str).unwrap_or("未知");
         targets.insert(
-            (TARGET_CHANNEL, it.id),
+            (TARGET_NPC_TUNNEL, it.id),
             TargetInfo {
-                name: format!("{} / {}", client_name, it.name),
+                name: format!("{} / {}", npc_name, it.name),
                 mode: it.mode,
             },
         );
@@ -83,7 +83,7 @@ pub async fn list() -> Vec<model::DomainList> {
                     },
                 };
                 model::TargetStatus {
-                    type_name: if target.target_type == TARGET_CHANNEL { "隧道" } else { "端口转发" },
+                    type_name: if target.target_type == TARGET_NPC_TUNNEL { "隧道" } else { "端口转发" },
                     name: info.map(|it| it.name.clone()).unwrap_or_default(),
                     state,
                     message,
@@ -143,7 +143,7 @@ pub async fn targets() -> Vec<model::DomainTarget> {
     list.into_iter()
         .map(|(target_type, id, it)| model::DomainTarget {
             value: format!("{}-{}", target_type, id),
-            name: if target_type == TARGET_CHANNEL {
+            name: if target_type == TARGET_NPC_TUNNEL {
                 format!("隧道: {}", it.name)
             } else {
                 format!("端口转发: {}", it.name)
@@ -230,7 +230,7 @@ pub async fn edit(form: form::DomainEdit) -> Result<(), BizError> {
             return Err(BizError::field("targets", &format!("第{}个目标和前面的重复了", i + 1)));
         }
         let mode = match target.target_type {
-            TARGET_CHANNEL => channel_dao::select_one(&mut ctx, target.id).await.map(|it| it.mode).ok(),
+            TARGET_NPC_TUNNEL => npc_tunnel_dao::select_one(&mut ctx, target.id).await.map(|it| it.mode).ok(),
             TARGET_FORWARD => forward_dao::select_one(&mut ctx, target.id).await.map(|it| it.mode).ok(),
             _ => None,
         };

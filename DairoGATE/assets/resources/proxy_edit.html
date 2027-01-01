@@ -36,10 +36,10 @@
                 <div class="row">
                     <label class="col-4 col-form-label text-end">出口</label>
                     <div class="col-8">
-                        <select class="form-select" name="exitClientId" onchange="onOptionChange()">
+                        <select class="form-select" name="exitNpcId" onchange="onOptionChange()">
                             <option value="0">NPS服务器</option>
                         </select>
-                        <div class="form-text">选择客户端时，经过这个客户端所在的网络访问目标（域名由客户端解析）</div>
+                        <div class="form-text">选择穿透客户端时，经过它所在的网络访问目标（域名也由它解析）</div>
                     </div>
                 </div>
             </div>
@@ -197,11 +197,11 @@
         }
         $("input[name=serverPort]").on("input", showAddressTip)
 
-        //先加载客户端列表,再填充数据,否则选中的出口客户端显示不出来
-        $.ajaxByData("/api/client/list").success(clients => {
-            const $select = $("select[name=exitClientId]")
-            clients.forEach(it => {
-                $select.append(`<option value="${it.id}">客户端：${escapeHtml(it.name)}${it.isOnline ? "" : "（离线）"}</option>`)
+        //先加载穿透客户端列表,再填充数据,否则选中的出口显示不出来
+        $.ajaxByData("/api/npc/list").success(npcs => {
+            const $select = $("select[name=exitNpcId]")
+            npcs.forEach(it => {
+                $select.append(`<option value="${it.id}">穿透客户端：${escapeHtml(it.name)}${it.isOnline ? "" : "（离线）"}</option>`)
             })
             getDetail()
         }).get()

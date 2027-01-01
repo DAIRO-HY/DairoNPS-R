@@ -28,7 +28,7 @@ async fn get_data() -> model::NPSStatus {
     let system_len = DataIOLen::from(system_config.in_len,system_config.out_len);
 
     //隧道等待写入部分数据大小
-    let channel_cache_len =
+    let npc_tunnel_cache_len =
         nps_timer::INSERT_CACHE_LIST
             .lock()
             .await
@@ -52,26 +52,26 @@ async fn get_data() -> model::NPSStatus {
                     pre.out_len + it.out_len as u64,
                 )
             });
-    let total_len = system_len + channel_cache_len + forward_cache_len;
+    let total_len = system_len + npc_tunnel_cache_len + forward_cache_len;
 
-    let client_live_map = nps::CLIENT_LIVE_MAP.lock().await;
-    let online_client_count = client_live_map.len();
-    let tcp_pool_count = client_live_map
+    let npc_live_map = nps::NPC_LIVE_MAP.lock().await;
+    let online_npc_count = npc_live_map.len();
+    let tcp_pool_count = npc_live_map
         .iter()
         .fold(0, |p, (_, it)| p + it.tcp_pool.len());
-    drop(client_live_map);
+    drop(npc_live_map);
 
-    let channel_live_map = nps::CHANNEL_LIVE_MAP.lock().await;
-    let channel_count = channel_live_map.len();
+    let npc_tunnel_live_map = nps::NPC_TUNNEL_LIVE_MAP.lock().await;
+    let npc_tunnel_count = npc_tunnel_live_map.len();
     let bridge_count_by_mode = |mode: i64| {
-        channel_live_map
+        npc_tunnel_live_map
             .iter()
             .filter(|(_, it)| it.mode == mode)
             .fold(0, |p, (_, it)| p + it.bridge_count.load(Ordering::Relaxed))
     };
     let tcp_bridge_count = bridge_count_by_mode(1);
     let udp_session_count = bridge_count_by_mode(2);
-    drop(channel_live_map);
+    drop(npc_tunnel_live_map);
 
     let forward_live_map = forward::FORWARD_LIVE_MAP.lock().await;
     let forward_count = forward_live_map.len();
@@ -81,8 +81,8 @@ async fn get_data() -> model::NPSStatus {
     drop(forward_live_map);
 
     model::NPSStatus {
-        channel_count,        //当前正在代理数
-        online_client_count,  //在线客户端数量
+        npc_tunnel_count,        //当前正在代理数
+        online_npc_count,  //在线客户端数量
         tcp_bridge_count,     //当前TCP桥接数
         tcp_pool_count,       //当前TCP连接池
         udp_session_count,    //当前UDP会话数
@@ -101,10 +101,10 @@ pub mod model {
     #[serde(rename_all = "camelCase")]
     pub struct NPSStatus {
         // 正在监听的隧道
-        pub channel_count: usize,
+        pub npc_tunnel_count: usize,
 
         // 在线客户端数量
-        pub online_client_count: usize,
+        pub online_npc_count: usize,
 
         // 桥接通信中的数量
         pub tcp_bridge_count: usize,

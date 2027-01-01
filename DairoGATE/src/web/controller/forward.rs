@@ -43,25 +43,25 @@ pub async fn list() -> Vec<model::ForwardList> {
 pub async fn detail(id: i64) -> Result<model::ForwardDetail, BizError> {
     let mut ctx = lib_db::get_context();
     let detail = if id > 0 {
-        let Ok(channel) = forward_dao::select_one(&mut ctx, id).await else {
+        let Ok(npc_tunnel) = forward_dao::select_one(&mut ctx, id).await else {
             return Err(biz_error!("未找到隧道信息"));
         };
         model::ForwardDetail {
-            id: channel.id,
-            name: channel.name,
-            mode: channel.mode,
-            server_port: channel.server_port,
-            target_port: channel.target_port,
-            remark: channel.remark,
-            created_at: channel.created_at.date_format(),
-            is_enabled: if channel.is_enabled {
+            id: npc_tunnel.id,
+            name: npc_tunnel.name,
+            mode: npc_tunnel.mode,
+            server_port: npc_tunnel.server_port,
+            target_port: npc_tunnel.target_port,
+            remark: npc_tunnel.remark,
+            created_at: npc_tunnel.created_at.date_format(),
+            is_enabled: if npc_tunnel.is_enabled {
                 "开启"
             } else {
                 "关闭"
             }
             .to_string(),
-            in_len: channel.in_len.data_size(),
-            out_len: channel.out_len.data_size(),
+            in_len: npc_tunnel.in_len.data_size(),
+            out_len: npc_tunnel.out_len.data_size(),
         }
     } else {
         //新建时默认TCP

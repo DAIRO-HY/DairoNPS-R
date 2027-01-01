@@ -7,7 +7,7 @@ use validator::Validate;
 // 客户端编辑信息
 #[derive(Deserialize, Debug, Validate)]
 #[serde(rename_all = "camelCase")]
-pub struct ClientEdit {
+pub struct NpcEdit {
     // id
     pub id: i64,
 
@@ -29,9 +29,9 @@ pub struct ClientEdit {
 
 #[derive(Debug, Default, Serialize, Deserialize, Validate)]
 #[serde(rename_all = "camelCase")]
-pub struct ChannelEdit {
+pub struct NpcTunnelEdit {
     pub id: i64,
-    pub client_id: i64,
+    pub npc_id: i64,
 
     #[validate(length(min = 1, max = 32, message = "名称不能为空;长度不能超过32位"))]
     pub name: String,
@@ -135,7 +135,7 @@ pub struct ProxyEdit {
     pub server_port: Option<String>,
 
     /// 出口 0:NPS服务器 大于0:客户端id
-    pub exit_client_id: i64,
+    pub exit_npc_id: i64,
 
     /// 认证用户名,用户名和密码都不填表示不需要认证
     #[validate(length(max = 64, message = "用户名长度不能超过64位"))]

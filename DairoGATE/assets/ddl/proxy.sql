@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS proxy
     id               INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
     name             VARCHAR(32)                       NOT NULL UNIQUE,    -- 代理名称
     server_port      INTEGER                           NOT NULL,           -- 服务器端监听端口
-    exit_client_id   INTEGER                           NOT NULL DEFAULT 0, -- 出口 0:NPS服务器直接访问目标 大于0:经过这个客户端访问目标
+    exit_npc_id      INTEGER                           NOT NULL DEFAULT 0, -- 出口 0:服务器直接访问目标 大于0:经过这个穿透客户端访问目标
     username         VARCHAR(64),                                          -- 认证用户名,不填表示不需要认证
     password         VARCHAR(64),                                          -- 认证密码
     acl_mode         INTEGER                           NOT NULL DEFAULT 0, -- 域名黑白名单 0:关闭 1:白名单 2:黑名单

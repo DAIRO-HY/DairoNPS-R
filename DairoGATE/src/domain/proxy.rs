@@ -6,7 +6,7 @@
 
 use crate::domain::header_rule::{self, EvalContext};
 use crate::domain::upstream::{self, ConnectError, Counter, TargetLive};
-use crate::domain::{health, DomainEntry, TargetRef, DOMAIN_TABLE, TARGET_CHANNEL};
+use crate::domain::{health, DomainEntry, TargetRef, DOMAIN_TABLE, TARGET_NPC_TUNNEL};
 use crate::{application, forward, nps};
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
@@ -273,7 +273,7 @@ async fn handle(conn: &Conn, mut req: Request<Incoming>) -> Response<Body> {
 
                 //刚建立的连接就失败了(例如隧道的内网服务没有启动),标记为故障,换一个目标
                 let target = bound.target.target;
-                let msg = if target.target_type == TARGET_CHANNEL {
+                let msg = if target.target_type == TARGET_NPC_TUNNEL {
                     format!("隧道的内网服务{}没有响应，可能没有启动({})", bound.target.target_port, e.error())
                 } else {
                     msg
@@ -491,12 +491,12 @@ impl BridgeGuard {
         let mode = if info.is_https { BRIDGE_MODE_HTTPS } else { BRIDGE_MODE_HTTP };
         let ip = info.peer.ip().to_canonical().to_string();
         let now = time_util::current_millis();
-        if target.target.target_type == TARGET_CHANNEL {
-            nps::CHANNEL_BRIDGING_MAP.insert(
+        if target.target.target_type == TARGET_NPC_TUNNEL {
+            nps::NPC_TUNNEL_BRIDGING_MAP.insert(
                 tag,
                 nps::TCPBridging {
                     ip,
-                    channel_id: target.target.id,
+                    npc_tunnel_id: target.target.id,
                     mode,
                     data_len: counter.bridge.clone(),
                     create_time: now,
@@ -529,8 +529,8 @@ impl BridgeGuard {
 
 impl Drop for BridgeGuard {
     fn drop(&mut self) {
-        if self.target_type == TARGET_CHANNEL {
-            nps::CHANNEL_BRIDGING_MAP.remove(&self.tag);
+        if self.target_type == TARGET_NPC_TUNNEL {
+            nps::NPC_TUNNEL_BRIDGING_MAP.remove(&self.tag);
         } else {
             forward::FORWARD_BRIDGING_MAP.remove(&self.tag);
         }

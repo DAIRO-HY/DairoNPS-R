@@ -1,5 +1,5 @@
 use crate::dao::proxy_dao::Proxy;
-use crate::dao::{client_dao, proxy_dao, traffic_stats_dao};
+use crate::dao::{npc_dao, proxy_dao, traffic_stats_dao};
 use crate::extension::number::NumberExtension;
 use crate::proxy::acl::Acl;
 use crate::proxy::{accept, log, proxy_timer, PROXY_BRIDGING_MAP, PROXY_LIVE_MAP};
@@ -20,13 +20,13 @@ const MAX_PAGE_SIZE: i64 = 200;
 #[GET("/api/proxy/list")]
 pub async fn list() -> Vec<model::ProxyList> {
     let mut ctx = lib_db::get_context();
-    let client_name_map: HashMap<i64, String> = client_dao::select_all(&mut ctx)
+    let npc_name_map: HashMap<i64, String> = npc_dao::select_all(&mut ctx)
         .await
         .unwrap_or_default()
         .into_iter()
         .map(|it| (it.id, it.name))
         .collect();
-    let online_client_ids: Vec<i64> = nps::CLIENT_LIVE_MAP.lock().await.keys().copied().collect();
+    let online_npc_ids: Vec<i64> = nps::NPC_LIVE_MAP.lock().await.keys().copied().collect();
     let conn_count_map: HashMap<i64, usize> = PROXY_LIVE_MAP
         .lock()
         .await
@@ -38,12 +38,12 @@ pub async fn list() -> Vec<model::ProxyList> {
         .unwrap_or_default()
         .into_iter()
         .map(|it| {
-            let (exit_name, exit_online) = exit_info(it.exit_client_id, &client_name_map, &online_client_ids);
+            let (exit_name, exit_online) = exit_info(it.exit_npc_id, &npc_name_map, &online_npc_ids);
             model::ProxyList {
                 id: it.id,
                 name: it.name,
                 server_port: it.server_port,
-                exit_client_id: it.exit_client_id,
+                exit_npc_id: it.exit_npc_id,
                 exit_name,
                 exit_online,
                 has_auth: it.username.as_deref().is_some_and(|u| !u.is_empty()),
@@ -60,13 +60,13 @@ pub async fn list() -> Vec<model::ProxyList> {
 }
 
 /// 出口的名称和在线状态
-fn exit_info(exit_client_id: i64, client_name_map: &HashMap<i64, String>, online: &[i64]) -> (String, bool) {
-    if exit_client_id == 0 {
+fn exit_info(exit_npc_id: i64, npc_name_map: &HashMap<i64, String>, online: &[i64]) -> (String, bool) {
+    if exit_npc_id == 0 {
         return ("NPS服务器".to_string(), true);
     }
-    match client_name_map.get(&exit_client_id) {
-        Some(name) => (format!("客户端：{}", name), online.contains(&exit_client_id)),
-        None => ("客户端已被删除".to_string(), false),
+    match npc_name_map.get(&exit_npc_id) {
+        Some(name) => (format!("穿透客户端：{}", name), online.contains(&exit_npc_id)),
+        None => ("穿透客户端已被删除".to_string(), false),
     }
 }
 
@@ -88,7 +88,7 @@ pub async fn detail(id: i64) -> Result<model::ProxyDetail, BizError> {
         id: it.id,
         name: it.name,
         server_port: Some(it.server_port),
-        exit_client_id: it.exit_client_id,
+        exit_npc_id: it.exit_npc_id,
         username: it.username,
         password: it.password,
         acl_mode: it.acl_mode,
@@ -140,8 +140,8 @@ pub async fn edit(form: form::ProxyEdit) -> Result<(), BizError> {
     }
 
     //出口客户端
-    if form.exit_client_id > 0 && client_dao::select_one(&mut ctx, form.exit_client_id).await.is_err() {
-        return Err(BizError::field("exitClientId", "选择的客户端不存在。"));
+    if form.exit_npc_id > 0 && npc_dao::select_one(&mut ctx, form.exit_npc_id).await.is_err() {
+        return Err(BizError::field("exitNpcId", "选择的穿透客户端不存在。"));
     }
 
     //黑白名单
@@ -153,7 +153,7 @@ pub async fn edit(form: form::ProxyEdit) -> Result<(), BizError> {
     proxy.id = form.id;
     proxy.name = form.name;
     proxy.server_port = server_port;
-    proxy.exit_client_id = form.exit_client_id.max(0);
+    proxy.exit_npc_id = form.exit_npc_id.max(0);
     proxy.username = username;
     proxy.password = password;
     proxy.acl_mode = form.acl_mode;
@@ -385,7 +385,7 @@ pub mod model {
         pub id: i64,
         pub name: String,
         pub server_port: i64,
-        pub exit_client_id: i64,
+        pub exit_npc_id: i64,
         pub exit_name: String,
         pub exit_online: bool,
         pub has_auth: bool,
@@ -404,7 +404,7 @@ pub mod model {
         pub id: i64,
         pub name: String,
         pub server_port: Option<i64>,
-        pub exit_client_id: i64,
+        pub exit_npc_id: i64,
         pub username: Option<String>,
         pub password: Option<String>,
         pub acl_mode: i64,

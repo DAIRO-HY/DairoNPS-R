@@ -1,8 +1,8 @@
 pub mod login;
 pub mod index;
-pub mod channel;
+pub mod npc_tunnel;
 pub mod chart;
-pub mod client;
+pub mod npc;
 pub mod common;
 pub mod forward;
 pub mod bridge;

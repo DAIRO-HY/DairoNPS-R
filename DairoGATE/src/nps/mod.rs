@@ -18,22 +18,22 @@ use lib_np_common::crypto::{InstanceId, Master};
 use lib_np_common::data_io_len::{AtomicDataIOLen, DataIOLen};
 
 /// 客户端连接池
-pub static CLIENT_LIVE_MAP: LazyLock<Mutex<HashMap<i64, ClientLive>>> =
+pub static NPC_LIVE_MAP: LazyLock<Mutex<HashMap<i64, NpcLive>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// 隧道穿透信息
-pub static CHANNEL_LIVE_MAP: LazyLock<Mutex<HashMap<i64, ChannelLive>>> =
+pub static NPC_TUNNEL_LIVE_MAP: LazyLock<Mutex<HashMap<i64, NpcTunnelLive>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// 正在通信的桥接信息
-pub static CHANNEL_BRIDGING_MAP: LazyLock<DashMap<u64, TCPBridging>> =
+pub static NPC_TUNNEL_BRIDGING_MAP: LazyLock<DashMap<u64, TCPBridging>> =
     LazyLock::new(|| DashMap::new());
 
 /// 隧道监听相关的连接信息
 #[derive(Debug)]
-pub struct ChannelLive {
+pub struct NpcTunnelLive {
     /// 所属客户端ID
-    pub client_id: i64,
+    pub npc_id: i64,
 
     /// 隧道模式 1:TCP 2:UDP
     pub mode: i64,
@@ -55,7 +55,7 @@ pub struct ChannelLive {
 }
 
 /// 穿透客户端监听相关的连接信息
-pub struct ClientLive {
+pub struct NpcLive {
     /// 与客户端的tcp连接池
     pub tcp_pool: Vec<TCPPool>,
 
@@ -88,7 +88,7 @@ pub struct TCPBridging {
     pub ip: String,
 
     /// 隧道ID
-    pub channel_id: i64,
+    pub npc_tunnel_id: i64,
 
     /// 隧道模式 1:TCP 2:UDP(UDP时一个会话算一个桥接,ip为外部用户的ip:端口)
     pub mode: i64,

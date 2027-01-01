@@ -15,7 +15,7 @@ use lib_np_common::data_io_len::AtomicDataIOLen;
 /// 桥接参数
 pub struct TcpBridgeParam {
     pub ip: String,             // 代理客户端ip地址
-    pub channel_id: i64,        // 隧道ID
+    pub npc_tunnel_id: i64,        // 隧道ID
     pub target_port: String,    //目标端口
     pub proxy_tcp: TcpStream,   //代码tcp
     pub client_pool: TCPPool,   //从连接池取出的客户端连接(包含这条连接的密钥)
@@ -25,25 +25,25 @@ pub struct TcpBridgeParam {
 }
 
 /// 准备开始桥接
-pub async fn ready(param: TcpBridgeParam, bridge_count: Arc<AtomicUsize>, channel_closer: Arc<Notify>) {
+pub async fn ready(param: TcpBridgeParam, bridge_count: Arc<AtomicUsize>, npc_tunnel_closer: Arc<Notify>) {
     tokio::spawn(async move {
         let bridge_tag = application::BRIDGE_NEXT_TAG.fetch_add(1, Ordering::Relaxed);
 
         //桥接数+1
         bridge_count.fetch_add(1, Ordering::Relaxed);
-        spawn_start(param, channel_closer, bridge_tag).await;
+        spawn_start(param, npc_tunnel_closer, bridge_tag).await;
 
         //桥接数-1
         bridge_count.fetch_sub(1, Ordering::Relaxed);
 
         //桥接结束后,移除桥接信息,这里不能放到start函数中,因为start函数中可能会发生错误导致提前返回，这样就无法移除桥接信息了
-        nps::CHANNEL_BRIDGING_MAP.remove(&bridge_tag);
+        nps::NPC_TUNNEL_BRIDGING_MAP.remove(&bridge_tag);
     });
 }
 
-async fn spawn_start(param: TcpBridgeParam, channel_closer: Arc<Notify>, bridge_tag: u64) {
+async fn spawn_start(param: TcpBridgeParam, npc_tunnel_closer: Arc<Notify>, bridge_tag: u64) {
     select! {
-        _ = channel_closer.notified() => {
+        _ = npc_tunnel_closer.notified() => {
 
             //这里无需显示关闭,生命周期结束之后会自动关闭并通知对方我方已经关闭
             // let _ = bridge_half.proxy_writer.shutdown().await;
@@ -90,11 +90,11 @@ async fn start(param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsError> {
     let last_rw_time = Arc::new(AtomicU64::new(time_util::current_millis()));
 
     //保存当前桥接信息，供监控使用
-    nps::CHANNEL_BRIDGING_MAP.insert(
+    nps::NPC_TUNNEL_BRIDGING_MAP.insert(
         bridge_tag,
         TCPBridging {
             ip: param.ip.clone(),
-            channel_id: param.channel_id,
+            npc_tunnel_id: param.npc_tunnel_id,
             mode: 1,
             data_len: data_len.clone(),
             create_time: time_util::current_millis(),
@@ -141,7 +141,7 @@ async fn start(param: TcpBridgeParam, bridge_tag: u64) -> Result<(), NpsError> {
 async fn proxy_to_client(
     mut cipher: Cipher,
     bridge_data_len: AtomicDataIOLen,
-    channel_data_len: AtomicDataIOLen,
+    npc_tunnel_data_len: AtomicDataIOLen,
     mut proxy_reader: ReadHalf<TcpStream>,
     mut client_writer: WriteHalf<TcpStream>,
     last_rw_time: Arc<AtomicU64>,
@@ -157,7 +157,7 @@ async fn proxy_to_client(
         //记录最后一次读写时间
         last_rw_time.store(time_util::current_millis(), Ordering::Relaxed);
         bridge_data_len.add_in(n);
-        channel_data_len.add_in(n);
+        npc_tunnel_data_len.add_in(n);
 
         //加密
         cipher.apply_keystream(&mut buf[..n]);
@@ -173,7 +173,7 @@ async fn proxy_to_client(
 async fn client_to_proxy(
     mut cipher: Cipher,
     bridge_data_len: AtomicDataIOLen,
-    channel_data_len: AtomicDataIOLen,
+    npc_tunnel_data_len: AtomicDataIOLen,
     mut client_reader: ReadHalf<TcpStream>,
     mut proxy_writer: WriteHalf<TcpStream>,
     last_rw_time: Arc<AtomicU64>,
@@ -188,7 +188,7 @@ async fn client_to_proxy(
         //记录最后一次读写时间
         last_rw_time.store(time_util::current_millis(), Ordering::Relaxed);
         bridge_data_len.add_out(n);
-        channel_data_len.add_out(n);
+        npc_tunnel_data_len.add_out(n);
 
         //解密
         cipher.apply_keystream(&mut buf[..n]);

@@ -18,7 +18,7 @@ pub async fn real_len(param: Query<model::ChartParam>) -> Stream {
 
 /// 获取当前流量数据
 async fn get_real_len(param: model::ChartParam) -> String {
-    let channel_live_map = nps::CHANNEL_LIVE_MAP.lock().await;
+    let npc_tunnel_live_map = nps::NPC_TUNNEL_LIVE_MAP.lock().await;
     let forward_live_map = forward::FORWARD_LIVE_MAP.lock().await;
     let proxy_live_map = proxy::PROXY_LIVE_MAP.lock().await;
     let data_len = if param.proxy_id > 0 {
@@ -27,18 +27,18 @@ async fn get_real_len(param: model::ChartParam) -> String {
             Some(v) => v.data_len.load(),
             None => DataIOLen::default(),
         }
-    } else if param.channel_id > 0 {
+    } else if param.npc_tunnel_id > 0 {
         //查看该隧道实时流量记录
-        match channel_live_map.get(&param.channel_id) {
+        match npc_tunnel_live_map.get(&param.npc_tunnel_id) {
             Some(v) => v.data_len.load(),
             None => DataIOLen::default(),
         }
-    } else if param.client_id > 0 {
+    } else if param.npc_id > 0 {
         //查看该客户端实时流量记录
-        channel_live_map
+        npc_tunnel_live_map
             .iter()
             .filter_map(|(_, v)| {
-                if v.client_id != param.client_id {
+                if v.npc_id != param.npc_id {
                     return None;
                 }
                 Some(v.data_len.load())
@@ -52,7 +52,7 @@ async fn get_real_len(param: model::ChartParam) -> String {
         }
     } else {
         //查看内网穿透+端口转发实时流量记录
-        let channel_total = channel_live_map
+        let npc_tunnel_total = npc_tunnel_live_map
             .iter()
             .fold(DataIOLen::default(), |pre, (_, it)| {
                 pre + it.data_len.load()
@@ -67,7 +67,7 @@ async fn get_real_len(param: model::ChartParam) -> String {
             .fold(DataIOLen::default(), |pre, (_, it)| {
                 pre + it.data_len.load()
             });
-        channel_total + forward_total + proxy_total
+        npc_tunnel_total + forward_total + proxy_total
     };
     format!("{}:{}", data_len.in_len, data_len.out_len)
 }
@@ -107,19 +107,19 @@ pub async fn data_len(param: Query<model::DataLenQuery>) -> model::DataLenInfo {
         )
         .await
         .unwrap()
-    } else if param.client_id > 0 {
-        traffic_stats_dao::select_io_len_by_client(
+    } else if param.npc_id > 0 {
+        traffic_stats_dao::select_io_len_by_npc(
             &mut lib_db::get_context(),
-            param.client_id,
+            param.npc_id,
             param.start_time,
             param.end_time,
         )
         .await
         .unwrap()
-    } else if param.channel_id > 0 {
-        traffic_stats_dao::select_io_len_by_channel(
+    } else if param.npc_tunnel_id > 0 {
+        traffic_stats_dao::select_io_len_by_npc_tunnel(
             &mut lib_db::get_context(),
-            param.channel_id,
+            param.npc_tunnel_id,
             param.start_time,
             param.end_time,
         )
@@ -240,8 +240,8 @@ pub mod model {
     #[derive(Debug, Clone, Default, Deserialize)]
     #[serde(rename_all = "camelCase")]
     pub struct ChartParam {
-        pub client_id: i64,
-        pub channel_id: i64,
+        pub npc_id: i64,
+        pub npc_tunnel_id: i64,
         pub forward_id: i64,
 
         /// 正向代理id
@@ -253,10 +253,10 @@ pub mod model {
     #[serde(rename_all = "camelCase")]
     pub struct DataLenQuery {
         //客户端id
-        pub client_id: i64,
+        pub npc_id: i64,
 
         //隧道id
-        pub channel_id: i64,
+        pub npc_tunnel_id: i64,
 
         //端口转发id
         pub forward_id: i64,

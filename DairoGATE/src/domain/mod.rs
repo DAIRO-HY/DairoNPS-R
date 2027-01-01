@@ -24,7 +24,7 @@ use std::sync::{Arc, LazyLock};
 use tokio::sync::{Mutex, Notify};
 
 /// 转发目标类型:隧道
-pub const TARGET_CHANNEL: i64 = 1;
+pub const TARGET_NPC_TUNNEL: i64 = 1;
 
 /// 转发目标类型:端口转发
 pub const TARGET_FORWARD: i64 = 2;

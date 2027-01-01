@@ -35,7 +35,7 @@ pub struct ConnGroup {
 
     relay: Arc<UdpRelay>,
 
-    client_id: i64,
+    npc_id: i64,
 
     /// 目标地址
     target: String,
@@ -52,11 +52,11 @@ pub struct ConnGroup {
 
 impl ConnGroup {
     /// 创建连接组,并在后台获取连接
-    pub fn open(relay: Arc<UdpRelay>, client_id: i64, target: String) -> Arc<Self> {
+    pub fn open(relay: Arc<UdpRelay>, npc_id: i64, target: String) -> Arc<Self> {
         let group = Arc::new(Self {
             group_id: rand::random(),
             relay,
-            client_id,
+            npc_id,
             target,
             senders: FrameSenders::new(PENDING_CAP),
             closed: watch::Sender::new(false),
@@ -113,7 +113,7 @@ impl ConnGroup {
     /// 从连接池获取连接,直到连接数达到要求
     async fn fill(self: &Arc<Self>) {
         while !self.is_closed() && self.senders.len() < application::ARGS.udp_conn_count as usize {
-            let Some(pool) = tcp_pool::get_and_add_pool(self.client_id).await else {
+            let Some(pool) = tcp_pool::get_and_add_pool(self.npc_id).await else {
                 tokio::time::sleep(RETRY_INTERVAL).await;
                 continue;
             };

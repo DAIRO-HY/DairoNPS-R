@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 struct Assets;
 
 // VERSION 数据库版本号
-const VERSION: i32 = 6;
+const VERSION: i32 = 7;
 
 /// 数据库文件名
 const DB_FILE_NAME: &str = "dairo-gate.sqlite";
@@ -120,24 +120,8 @@ async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
 
     //先升级已有的表,再创建表
     //顺序不能反: DDL里可能有新字段的索引(例如traffic_stats的proxy_id),旧表还没有这个字段时执行DDL会报错
-    if version >= 1 && version < 2 {
-        //3.0.0开始所有隧道默认加密,去掉隧道的加密开关字段
-        let has_column: i64 = sqlx::query_scalar(
-            "select count(*) from pragma_table_info('channel') where name = 'security_state'",
-        )
-        .fetch_one(&mut ctx)
-        .await?;
-        if has_column > 0 {
-            sqlx::query("alter table channel drop column security_state")
-                .execute(&mut ctx)
-                .await?;
-        }
-    }
-
-    if version >= 1 && version < 3 {
-        //3.0.0开始客户端登录时会上报设备信息,客户端表新增device字段
-        rebuild_table(&mut ctx, "client", "client.sql").await?;
-    }
+    //版本2、3、5、6里对client、channel、traffic_stats的修改(删除字段、新增字段)不再单独执行,
+    //版本7按最新的DDL重建这几张表,只复制新旧表都有的字段,已经包含了这些修改
 
     if version >= 1 && version < 4 {
         //3.0.0开始端口转发支持UDP,端口转发表新增mode字段,并去掉server_port的唯一约束(同一端口号可以同时用于TCP和UDP)
@@ -145,14 +129,32 @@ async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
     }
 
     if version >= 1 && version < 5 {
-        //3.0.0开始支持域名解析,TCP隧道和TCP端口转发可以只通过域名访问,服务端端口改为可以不填
-        rebuild_table(&mut ctx, "channel", "channel.sql").await?;
+        //3.0.0开始支持域名解析,TCP端口转发可以只通过域名访问,服务端端口改为可以不填
         rebuild_table(&mut ctx, "forward", "forward.sql").await?;
     }
 
-    if version >= 1 && version < 6 {
-        //3.1.0开始支持正向代理,流量统计表新增proxy_id字段
-        rebuild_table(&mut ctx, "traffic_stats", "traffic_stats.sql").await?;
+    if version >= 1 && version < 7 {
+        //项目改名为DairoGATE,表名改为按功能命名: client改为npc(穿透客户端),channel改为npc_tunnel(穿透客户端的隧道)
+        //不用 alter table rename: 它会把建表语句里的表名、字段名改成带引号的形式,sqlx-dsl-dao解析不了
+        sqlx::query("begin").execute(&mut ctx).await?;
+        let result = async {
+            migrate_table_in_tx(&mut ctx, "client", "npc", "npc.sql", &[("client_version", "npc_version")]).await?;
+            migrate_table_in_tx(&mut ctx, "channel", "npc_tunnel", "npc_tunnel.sql", &[("client_id", "npc_id")]).await?;
+            migrate_table_in_tx(
+                &mut ctx,
+                "traffic_stats",
+                "traffic_stats",
+                "traffic_stats.sql",
+                &[("client_id", "npc_id"), ("channel_id", "npc_tunnel_id")],
+            )
+            .await?;
+            migrate_table_in_tx(&mut ctx, "proxy", "proxy", "proxy.sql", &[("exit_client_id", "exit_npc_id")]).await?;
+            Ok::<(), Box<dyn Error>>(())
+        }
+        .await;
+        let end = if result.is_ok() { "commit" } else { "rollback" };
+        sqlx::query(end).execute(&mut ctx).await?;
+        result?;
     }
 
     //创建表(新版本新增的表)
@@ -179,52 +181,88 @@ async fn upgrade(mut ctx: DbContext) -> Result<(), Box<dyn Error>> {
 /// 注意: 必须在只有一条连接的连接池上执行,否则BEGIN和COMMIT可能不在同一条连接上
 async fn rebuild_table(ctx: &mut DbContext, table: &str, ddl_file: &str) -> Result<(), Box<dyn Error>> {
     sqlx::query("begin").execute(&mut *ctx).await?;
-    let result = rebuild_table_in_tx(ctx, table, ddl_file).await;
+    let result = migrate_table_in_tx(ctx, table, table, ddl_file, &[]).await;
     let end = if result.is_ok() { "commit" } else { "rollback" };
     sqlx::query(end).execute(&mut *ctx).await?;
     result
 }
 
-async fn rebuild_table_in_tx(ctx: &mut DbContext, table: &str, ddl_file: &str) -> Result<(), Box<dyn Error>> {
-    let old_table = format!("{}_old", table);
-    sqlx::query(&format!("alter table {} rename to {}", table, old_table))
+/// 按DDL文件把旧表的数据迁移到新表(表名可以不同),然后删除旧表
+/// - old_table 旧表名,不存在时什么也不做(由create_table创建新表)
+/// - new_table 新表名,由ddl_file创建,可以和旧表名相同
+/// - renames 改了名的字段(旧字段名, 新字段名),其他字段按同名复制,新表没有的字段丢弃,旧表没有的字段使用默认值
+/// 注意: 必须在事务里执行
+async fn migrate_table_in_tx(
+    ctx: &mut DbContext,
+    old_table: &str,
+    new_table: &str,
+    ddl_file: &str,
+    renames: &[(&str, &str)],
+) -> Result<(), Box<dyn Error>> {
+    let exists: i64 = sqlx::query_scalar("select count(*) from sqlite_master where type = 'table' and name = ?")
+        .bind(old_table)
+        .fetch_one(&mut *ctx)
+        .await?;
+    if exists == 0 {
+        return Ok(());
+    }
+
+    //先把旧表改名,避免新旧表同名,以及旧表的索引和新表的索引同名
+    let tmp_table = format!("{}_old", old_table);
+    sqlx::query(&format!("alter table {} rename to {}", old_table, tmp_table))
         .execute(&mut *ctx)
         .await?;
 
     //按DDL创建新表
     execute_sql_file(ctx, ddl_file).await?;
 
-    //复制新旧表都有的字段
-    let columns: Vec<String> = sqlx::query_scalar(
-        "select name from pragma_table_info(?) where name in (select name from pragma_table_info(?))",
-    )
-    .bind(table)
-    .bind(&old_table)
-    .fetch_all(&mut *ctx)
-    .await?;
-    let columns = columns.join(", ");
+    //按新表的字段找旧表里对应的字段
+    let new_columns: Vec<String> = sqlx::query_scalar("select name from pragma_table_info(?)")
+        .bind(new_table)
+        .fetch_all(&mut *ctx)
+        .await?;
+    let old_columns: Vec<String> = sqlx::query_scalar("select name from pragma_table_info(?)")
+        .bind(&tmp_table)
+        .fetch_all(&mut *ctx)
+        .await?;
+    let mut insert_columns = Vec::new();
+    let mut select_columns = Vec::new();
+    for column in &new_columns {
+        let source = renames
+            .iter()
+            .find(|(_, new)| new == column)
+            .map(|(old, _)| old.to_string())
+            .unwrap_or_else(|| column.clone());
+        if old_columns.contains(&source) {
+            insert_columns.push(column.clone());
+            select_columns.push(source);
+        }
+    }
     sqlx::query(&format!(
         "insert into {} ({}) select {} from {}",
-        table, columns, columns, old_table
+        new_table,
+        insert_columns.join(", "),
+        select_columns.join(", "),
+        tmp_table
     ))
     .execute(&mut *ctx)
     .await?;
 
     //保留自增序号,防止删除过的ID被重新使用
     sqlx::query("delete from sqlite_sequence where name = ?")
-        .bind(table)
+        .bind(new_table)
         .execute(&mut *ctx)
         .await?;
     sqlx::query("update sqlite_sequence set name = ? where name = ?")
-        .bind(table)
-        .bind(&old_table)
+        .bind(new_table)
+        .bind(&tmp_table)
         .execute(&mut *ctx)
         .await?;
-    sqlx::query(&format!("drop table {}", old_table))
+    sqlx::query(&format!("drop table {}", tmp_table))
         .execute(&mut *ctx)
         .await?;
 
-    //索引在改名时跟着旧表走了,建新表时因为同名索引已存在而被跳过,删除旧表后索引也没了,这里再执行一次DDL把索引建回来
+    //旧表的索引在改名时跟着旧表走了,建新表时同名索引已存在会被跳过,删除旧表后索引也没了,这里再执行一次DDL把索引建回来
     execute_sql_file(ctx, ddl_file).await?;
     Ok(())
 }
@@ -232,8 +270,8 @@ async fn rebuild_table_in_tx(ctx: &mut DbContext, table: &str, ddl_file: &str) -
 // 创建表(按外键依赖顺序排列)
 async fn create_table(ctx: &mut DbContext) -> Result<(), Box<dyn Error>> {
     for sql_file in [
-        "client.sql",
-        "channel.sql",
+        "npc.sql",
+        "npc_tunnel.sql",
         "traffic_stats.sql",
         "system_config.sql",
         "forward.sql",

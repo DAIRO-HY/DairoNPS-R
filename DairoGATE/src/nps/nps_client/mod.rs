@@ -2,7 +2,7 @@ pub mod nps_session;
 // pub mod header_util;
 
 use crate::application;
-use crate::dao::client_dao;
+use crate::dao::npc_dao;
 use crate::nps::nps_pool::tcp_pool;
 use crate::nps::nps_timer;
 use crate::nps_error::NpsError;
@@ -36,7 +36,7 @@ async fn spawn_start() {
         }
         result = start() => {//等待客户端连接
             if let Err(e) = result {
-                eprintln!("监听客户端发生了错误:{:?}", e);
+                eprintln!("监听穿透客户端发生了错误:{:?}", e);
             }
         }
     }
@@ -60,7 +60,7 @@ async fn start() -> Result<(), NpsError> {
                 }
                 Err(NpsError::IoError(e)) => {
                     //@TODO: 应该写入日志
-                    println!("处理客户端连接发生错误:{:?}", e);
+                    println!("处理穿透客户端连接发生错误:{:?}", e);
                 }
                 Ok(()) | _ => {}
             };
@@ -109,16 +109,16 @@ async fn validate_session(mut tcp_stream: TcpStream, addr: SocketAddr) -> Result
     .await??;
 
     //通过客户端标识找到客户端(客户端数量不多,并且登录不频繁,直接全部读出来比对)
-    let client = client_dao::select_all(&mut lib_db::get_context())
+    let npc = npc_dao::select_all(&mut lib_db::get_context())
         .await?
         .into_iter()
         .find(|it| crypto::key_id(&it.key) == key_id);
-    let Some(client) = client else {
+    let Some(npc) = npc else {
         tcp_stream.write_u8(head_flag::UNKNOW_KEY).await?;
         tcp_stream.shutdown().await?;
         return Ok(());
     };
-    if !client.is_enabled {
+    if !npc.is_enabled {
         tcp_stream.write_u8(head_flag::DISABLED_KEY).await?;
         tcp_stream.shutdown().await?;
         return Ok(());
@@ -126,7 +126,7 @@ async fn validate_session(mut tcp_stream: TcpStream, addr: SocketAddr) -> Result
 
     //向客户端证明服务端持有秘钥
     let nonce_s = crypto::random_nonce();
-    let server_proof = crypto::server_proof(&client.key, &key_id, &nonce_c, &nonce_s);
+    let server_proof = crypto::server_proof(&npc.key, &key_id, &nonce_c, &nonce_s);
     let mut reply = Vec::with_capacity(1 + crypto::NONCE_LEN + crypto::TAG_LEN);
     reply.push(head_flag::CONNECT_SUCCESS);
     reply.extend_from_slice(&nonce_s);
@@ -136,20 +136,20 @@ async fn validate_session(mut tcp_stream: TcpStream, addr: SocketAddr) -> Result
     //校验客户端的证明
     let mut client_proof: crypto::Tag = [0u8; crypto::TAG_LEN];
     timeout(HANDSHAKE_TIMEOUT, tcp_stream.read_exact(&mut client_proof)).await??;
-    if !crypto::verify_client_proof(&client.key, &key_id, &nonce_c, &nonce_s, &client_proof) {
+    if !crypto::verify_client_proof(&npc.key, &key_id, &nonce_c, &nonce_s, &client_proof) {
         tcp_stream.shutdown().await?;
         return Err(NpsError::AuthError);
     }
 
     //从这里开始,主连接全部加密
-    let master = crypto::derive_master(&client.key, &nonce_c, &nonce_s);
+    let master = crypto::derive_master(&npc.key, &nonce_c, &nonce_s);
     let cipher = crypto::main_cipher(&master);
     let (reader, writer) = tokio::io::split(tcp_stream);
     let mut reader = CipherReader::new(reader, cipher.c2s);
     let writer = CipherWriter::new(writer, cipher.s2c);
 
     //得到客户端版本号、实例ID及设备信息
-    let (client_version, instance_id, device) = timeout(HANDSHAKE_TIMEOUT, async {
+    let (npc_version, instance_id, device) = timeout(HANDSHAKE_TIMEOUT, async {
         let len = reader.read_u8().await?;
         let mut version = vec![0u8; len as usize];
         reader.read_exact(&mut version).await?;
@@ -163,11 +163,11 @@ async fn validate_session(mut tcp_stream: TcpStream, addr: SocketAddr) -> Result
     .await??;
     let login = nps_session::LoginInfo {
         ip: addr.ip().to_string(),
-        version: sanitize(&client_version, 10),
+        version: sanitize(&npc_version, 10),
         device: sanitize(&device, 64),
         instance_id,
     };
-    nps_session::hold_on(client, master, login, reader, writer).await
+    nps_session::hold_on(npc, master, login, reader, writer).await
 }
 
 /// 过滤客户端上报的文字信息(版本号、设备信息)

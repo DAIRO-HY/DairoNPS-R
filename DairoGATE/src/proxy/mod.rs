@@ -77,7 +77,7 @@ pub struct ProxyConfig {
     pub id: i64,
 
     /// 出口 0:NPS服务器 大于0:客户端id
-    pub exit_client_id: i64,
+    pub exit_npc_id: i64,
 
     /// 认证用户名和密码,没有设置时为None
     pub auth: Option<(String, String)>,
@@ -104,7 +104,7 @@ impl ProxyConfig {
         };
         Ok(Self {
             id: proxy.id,
-            exit_client_id: proxy.exit_client_id,
+            exit_npc_id: proxy.exit_npc_id,
             auth,
             acl: Acl::parse(proxy.acl_mode, proxy.acl_list.as_deref().unwrap_or_default())?,
             deny_private: proxy.deny_private,

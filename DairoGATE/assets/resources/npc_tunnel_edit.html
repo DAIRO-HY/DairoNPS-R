@@ -2,20 +2,29 @@
 <html lang="zh-CN" data-bs-theme="dark">
 <head>
     {{template include/head}}
-    <title>客户端编辑</title>
+    <title>隧道编辑/添加</title>
 </head>
 <body>
 {{template include/top-bar}}
 {{template include/data_len_chart}}
 {{template include/speed_chart}}
 <div class="m-3 panel form-panel">
-    <form action="/api/client/edit">
-        <input type="hidden" id="id" name="id" value="0">
+    <form action="/api/npc_tunnel/edit">
+        <input type="hidden" name="npcId">
+        <input type="hidden" name="id" value="0">
         <input type="hidden" id="version" name="version" value="0">
         <div class="row row-cols-1 row-cols-sm-2">
             <div class="col mt-2">
                 <div class="row">
-                    <label class="col-4 col-form-label text-end">名称</label>
+                    <label class="col-4 col-form-label text-end">穿透客户端</label>
+                    <div class="col-8">
+                        <input type="text" class="form-control" name="npcName" disabled>
+                    </div>
+                </div>
+            </div>
+            <div class="col mt-2">
+                <div class="row">
+                    <label class="col-4 col-form-label text-end">隧道名</label>
                     <div class="col-8">
                         <input type="text" class="form-control" name="name" autocomplete="off">
                     </div>
@@ -23,33 +32,34 @@
             </div>
             <div class="col mt-2">
                 <div class="row">
-                    <label class="col-4 col-form-label text-end">认证秘钥</label>
+                    <label class="col-4 col-form-label text-end">服务端口</label>
                     <div class="col-8">
-                        <input type="text" class="form-control" name="key" autocomplete="off">
+                        <input type="text" class="form-control" name="serverPort" number="true" placeholder="TCP隧道可以不填，只通过域名访问" autocomplete="off">
                     </div>
                 </div>
             </div>
             <div class="col mt-2">
                 <div class="row">
-                    <label class="col-4 col-form-label text-end">客户端版本</label>
+                    <label class="col-4 col-form-label text-end">目标端口(ip:端口)</label>
                     <div class="col-8">
-                        <input type="text" class="form-control" name="client_version" disabled>
+                        <input type="text" class="form-control" name="targetPort" autocomplete="off">
                     </div>
                 </div>
             </div>
             <div class="col mt-2">
                 <div class="row">
-                    <label class="col-4 col-form-label text-end">客户端IP</label>
-                    <div class="col-8">
-                        <input type="text" class="form-control" name="ip" disabled>
-                    </div>
-                </div>
-            </div>
-            <div class="col mt-2">
-                <div class="row">
-                    <label class="col-4 col-form-label text-end">设备</label>
-                    <div class="col-8">
-                        <input type="text" class="form-control" name="device" disabled>
+                    <label class="col-4 col-form-label text-end">隧道模式</label>
+                    <div class="col-8 pt-2">
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="mode" id="typeTcp"
+                                   value="1">
+                            <label class="form-check-label" for="typeTcp">TCP</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="mode" id="typeUdp"
+                                   value="2">
+                            <label class="form-check-label" for="typeUdp">UDP</label>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -71,33 +81,9 @@
             </div>
             <div class="col mt-2">
                 <div class="row">
-                    <label class="col-4 col-form-label text-end">在线状态</label>
-                    <div class="col-8">
-                        <input type="text" class="form-control" name="onlineState" disabled>
-                    </div>
-                </div>
-            </div>
-            <div class="col mt-2">
-                <div class="row">
                     <label class="col-4 col-form-label text-end">启用状态</label>
                     <div class="col-8">
-                        <input type="text" class="form-control" name="enableState" disabled>
-                    </div>
-                </div>
-            </div>
-            <div class="col mt-2">
-                <div class="row">
-                    <label class="col-4 col-form-label text-end">最后登录时间</label>
-                    <div class="col-8">
-                        <input type="text" class="form-control" name="lastLoginDate" disabled>
-                    </div>
-                </div>
-            </div>
-            <div class="col mt-2">
-                <div class="row">
-                    <label class="col-4 col-form-label text-end">最后更新时间</label>
-                    <div class="col-8">
-                        <input type="text" class="form-control" name="updatedAt" disabled>
+                        <input type="text" class="form-control" name="isEnabled" disabled>
                     </div>
                 </div>
             </div>
@@ -118,29 +104,43 @@
                 </div>
             </div>
         </div>
-        <div class="mt-3">
-            <div class="text-end">
+        <div>
+            <div class="text-end mt-3">
                 <button type="button" class="btn btn-primary" onclick="onSubmitClick()">提交</button>
             </div>
         </div>
     </form>
 </div>
+<input id="initAclIp" type="hidden" th:value="${aclIp}">
 <script>
-
     $(function () {
-        const clientId = getParam("id")
-        if (clientId !== "") {//网速统计报表显示
-            showDataLenChart(clientId, 0, 0)
-            showSpeedChart({clientId})
+        const npcTunnelId = getParam("id")
+        if (npcTunnelId !== "") {//网速统计报表显示
+            showDataLenChart(0, npcTunnelId, 0)
+            showSpeedChart({npcTunnelId})
         }
+
+        //初始化数据
         init()
     })
 
+    /**
+     * 初始化数据
+     */
     function init() {
-        let id = getParam("id", "0")
-        $.ajaxByData("/api/client/detail?id=" + id).success(data => {
-            $("form").bindValue(data)
-        }).get()
+        let id = getParam("id")
+        if (id === ""){
+            id = "0"
+        }
+        $.ajaxByData("/api/npc_tunnel/detail")
+            .addAll({
+                id: id,
+                npcId: getParam("npcId")
+            })
+            .success(data => {
+                $("form").bindValue(data)
+            })
+            .get()
     }
 
     /**
@@ -148,7 +148,7 @@
      */
     function onSubmitClick() {
         $("form").ajaxByForm().success(() => {
-            window.location = "/client_list.html"
+            window.location = "/npc_tunnel_list.html"
         }).post()
     }
 </script>

@@ -68,7 +68,7 @@ mod tests {
         //后台页面自己发起的请求
         assert!(is_same_origin(&headers(&[("host", "1.2.3.4:1880"), ("origin", "http://1.2.3.4:1880")])));
         assert!(is_same_origin(&headers(&[("host", "NPS.example.com"), ("origin", "https://nps.example.com")])));
-        assert!(is_same_origin(&headers(&[("host", "a.com:1880"), ("referer", "http://a.com:1880/channel_list.html?x=1")])));
+        assert!(is_same_origin(&headers(&[("host", "a.com:1880"), ("referer", "http://a.com:1880/npc_tunnel_list.html?x=1")])));
 
         //非浏览器工具
         assert!(is_same_origin(&headers(&[("host", "a.com:1880")])));

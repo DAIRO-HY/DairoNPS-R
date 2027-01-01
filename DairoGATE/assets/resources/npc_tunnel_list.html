@@ -8,8 +8,8 @@
 {{template include/top-bar}}
 <form class="panel filter-bar" onchange="onSearchSubmit()" onsubmit="return false">
     <div class="filter-item">
-        <label for="fClient">客户端</label>
-        <select class="form-select" id="fClient" name="clientId" dropdown-tag="client">
+        <label for="fNpc">穿透客户端</label>
+        <select class="form-select" id="fNpc" name="npcId" dropdown-tag="npc">
             <option value="">全部</option>
         </select>
     </div>
@@ -28,11 +28,11 @@
     let dataList = []
     $(() => {
         
-        //客户端ID
-        const clientId = getParam("clientId")
-        if (clientId.length > 0) {
+        //穿透客户端ID
+        const npcId = getParam("npcId")
+        if (npcId.length > 0) {
             addNavBtn("添加隧道", () => {
-                window.location.href = "/channel_edit.html?clientId=" + clientId
+                window.location.href = "/npc_tunnel_edit.html?npcId=" + npcId
             });
         }
         bindSearchForm()
@@ -51,9 +51,9 @@
      * 获取搜索表单数据
       */
     function getSearchData() {
-        const searchDataJson = sessionStorage.getItem("channelListSearchData")
+        const searchDataJson = sessionStorage.getItem("npcTunnelListSearchData")
         return searchDataJson ? JSON.parse(searchDataJson) : {
-            clientId: "",
+            npcId: "",
             mode: "",
         }
     }
@@ -62,7 +62,7 @@
      * 初始化数据
      */
     function init() {
-        $.ajaxByData("/api/channel/list").success(data=>{
+        $.ajaxByData("/api/npc_tunnel/list").success(data=>{
             dataList = data
             fillData()
         }).get()
@@ -75,7 +75,7 @@
         const $list = $("#list").empty()
         const searchData = getSearchData()
         const list = dataList.filter(it=>{
-            if (searchData.clientId && it.clientId != searchData.clientId){
+            if (searchData.npcId && it.npcId != searchData.npcId){
                 return false
             }
             if (searchData.mode && it.mode != searchData.mode){
@@ -86,11 +86,11 @@
         const running = list.filter(it => it.isEnabled && !it.error).length
         $("#listCount").text(`共 ${list.length} 条隧道 · ${running} 条正在监听`)
 
-        //标题上方显示当前客户端
-        const clientName = searchData.clientId ? $("#fClient option:selected").text() : ""
-        setPageSub(clientName ? "客户端 / " + clientName : "客户端 / 全部")
+        //标题上方显示当前穿透客户端
+        const npcName = searchData.npcId ? $("#fNpc option:selected").text() : ""
+        setPageSub(npcName ? "穿透客户端 / " + npcName : "穿透客户端 / 全部")
         if (list.length === 0) {
-            $list.append(`<div class="empty-state">没有符合条件的隧道。${getParam("clientId") ? "点击右上角“添加隧道”新建一条。" : "在客户端列表里点“隧道”进入某个客户端后可以添加。"}</div>`)
+            $list.append(`<div class="empty-state">没有符合条件的隧道。${getParam("npcId") ? "点击右上角“添加隧道”新建一条。" : "在穿透客户端列表里点“隧道”进入某个穿透客户端后可以添加。"}</div>`)
         }
         list.forEach(item => {
             let state = ["on", "监听中"]
@@ -105,7 +105,7 @@
                     <div class="stripe"></div>
                     <div class="card-top">
                         <div class="d-flex align-items-center gap-2" style="min-width: 0">
-                            <h2 class="card-title"><a href="/channel_edit.html?clientId=${item.clientId}&id=${item.id}">${item.name}</a></h2>
+                            <h2 class="card-title"><a href="/npc_tunnel_edit.html?npcId=${item.npcId}&id=${item.id}">${item.name}</a></h2>
                             <span class="badge-mode ${udp ? "udp" : ""}">${udp ? "UDP" : "TCP"}</span>
                         </div>
                         <span class="state ${state[0]}"><span class="dot ${state[0]}"></span>${state[1]}</span>
@@ -117,7 +117,7 @@
                     </div>
                     ${item.error ? `<div class="card-error">${item.error}</div>` : ""}
                     <div class="card-foot">
-                        <span class="meta"><i class="bi bi-pc-display me-1"></i>客户端：${item.clientName}</span>
+                        <span class="meta"><i class="bi bi-pc-display me-1"></i>穿透客户端：${item.npcName}</span>
                         <div class="actions">
                             <button type="button" class="ibtn" onclick="onToggleEnableClick(${item.id})" aria-label="${item.isEnabled ? "停用" : "启用"}" title="${item.isEnabled ? "停用" : "启用"}">
                                 <i class="bi ${item.isEnabled ? "bi-pause-fill" : "bi-play-fill"}"></i>
@@ -125,7 +125,7 @@
                             <button type="button" class="ibtn danger" onclick="onDeleteClick(${item.id})" aria-label="删除" title="删除">
                                 <i class="bi bi-trash3"></i>
                             </button>
-                            <a class="ibtn accent" href="/channel_edit.html?clientId=${item.clientId}&id=${item.id}" aria-label="编辑" title="编辑"><i class="bi bi-pencil-square"></i></a>
+                            <a class="ibtn accent" href="/npc_tunnel_edit.html?npcId=${item.npcId}&id=${item.id}" aria-label="编辑" title="编辑"><i class="bi bi-pencil-square"></i></a>
                         </div>
                     </div>
                 </article>
@@ -135,7 +135,7 @@
 
     function onSearchSubmit() {
         const searchData = $("form").formData()
-        sessionStorage.setItem("channelListSearchData", JSON.stringify(searchData))
+        sessionStorage.setItem("npcTunnelListSearchData", JSON.stringify(searchData))
         fillData()
     }
 
@@ -147,7 +147,7 @@
         if (!confirm("确定删除?")) {
             return
         }
-        $.ajaxByData("/api/channel/delete?id=" + id).success(() => {
+        $.ajaxByData("/api/npc_tunnel/delete?id=" + id).success(() => {
             initGlobelData()
             init()
         }).delete()
@@ -158,7 +158,7 @@
      * @param id
      */
     function onToggleEnableClick(id) {
-        $.ajaxByData("/api/channel/toggle_enable?id=" + id).success(() => {
+        $.ajaxByData("/api/npc_tunnel/toggle_enable?id=" + id).success(() => {
             initGlobelData()
             init()
         }).put()

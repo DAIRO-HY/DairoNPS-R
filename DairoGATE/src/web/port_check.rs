@@ -1,5 +1,5 @@
 use crate::{application, biz_errorf};
-use crate::dao::{channel_dao, domain_dao, forward_dao, proxy_dao};
+use crate::dao::{npc_tunnel_dao, domain_dao, forward_dao, proxy_dao};
 use crate::web::biz_error::BizError;
 use sqlx_context::DbContext;
 
@@ -12,20 +12,20 @@ const MODE_UDP: i64 = 2;
 /// 检查隧道或端口转发的端口是否已被占用
 /// - mode 1:TCP 2:UDP
 /// - port 端口,TCP模式可以不填(只通过域名访问)
-/// - exclude_channel_id 排除的隧道id(编辑隧道时排除自己)
+/// - exclude_npc_tunnel_id 排除的隧道id(编辑隧道时排除自己)
 /// - exclude_forward_id 排除的端口转发id(编辑端口转发时排除自己)
 pub async fn check_port(
     ctx: &mut DbContext,
     mode: i64,
     port: Option<i64>,
-    exclude_channel_id: i64,
+    exclude_npc_tunnel_id: i64,
     exclude_forward_id: i64,
 ) -> Result<(), BizError> {
     match (mode, port) {
         (MODE_TCP, None) => Ok(()),
-        (MODE_TCP, Some(port)) => check_tcp_port(ctx, port, exclude_channel_id, exclude_forward_id, 0).await,
+        (MODE_TCP, Some(port)) => check_tcp_port(ctx, port, exclude_npc_tunnel_id, exclude_forward_id, 0).await,
         (MODE_UDP, None) => Err(port_error("UDP协议里没有域名，只能通过端口访问，请填写端口。")),
-        (MODE_UDP, Some(port)) => check_udp_port(ctx, port, exclude_channel_id, exclude_forward_id).await,
+        (MODE_UDP, Some(port)) => check_udp_port(ctx, port, exclude_npc_tunnel_id, exclude_forward_id).await,
         _ => Err(biz_errorf!("不支持的模式:{}", mode)),
     }
 }
@@ -56,7 +56,7 @@ pub async fn check_domain_port(
     if port == args.web_port as i64 || port == args.tcp_port as i64 {
         return Err(error("该端口已被系统占用，请换一个端口。"));
     }
-    if channel_dao::count_by_server_port(ctx, port, MODE_TCP, 0).await.map_err(db_error)? > 0 {
+    if npc_tunnel_dao::count_by_server_port(ctx, port, MODE_TCP, 0).await.map_err(db_error)? > 0 {
         return Err(error("该端口已被TCP隧道占用，请换一个端口。"));
     }
     if forward_dao::count_by_server_port(ctx, port, MODE_TCP, 0).await.map_err(db_error)? > 0 {
@@ -81,7 +81,7 @@ pub async fn check_domain_port(
 async fn check_tcp_port(
     ctx: &mut DbContext,
     port: i64,
-    exclude_channel_id: i64,
+    exclude_npc_tunnel_id: i64,
     exclude_forward_id: i64,
     exclude_proxy_id: i64,
 ) -> Result<(), BizError> {
@@ -90,7 +90,7 @@ async fn check_tcp_port(
     if port == args.web_port as i64 || port == args.tcp_port as i64 {
         return Err(port_error("该端口已被系统占用，请换一个端口。"));
     }
-    if channel_dao::count_by_server_port(ctx, port, MODE_TCP, exclude_channel_id).await.map_err(db_error)? > 0 {
+    if npc_tunnel_dao::count_by_server_port(ctx, port, MODE_TCP, exclude_npc_tunnel_id).await.map_err(db_error)? > 0 {
         return Err(port_error("该端口已被其他隧道占用，请换一个端口。"));
     }
     if forward_dao::count_by_server_port(ctx, port, MODE_TCP, exclude_forward_id).await.map_err(db_error)? > 0 {
@@ -111,11 +111,11 @@ async fn check_tcp_port(
 async fn check_udp_port(
     ctx: &mut DbContext,
     port: i64,
-    exclude_channel_id: i64,
+    exclude_npc_tunnel_id: i64,
     exclude_forward_id: i64,
 ) -> Result<(), BizError> {
     check_range(port)?;
-    if channel_dao::count_by_server_port(ctx, port, MODE_UDP, exclude_channel_id).await.map_err(db_error)? > 0 {
+    if npc_tunnel_dao::count_by_server_port(ctx, port, MODE_UDP, exclude_npc_tunnel_id).await.map_err(db_error)? > 0 {
         return Err(port_error("该端口已被其他隧道占用，请换一个端口。"));
     }
     if forward_dao::count_by_server_port(ctx, port, MODE_UDP, exclude_forward_id).await.map_err(db_error)? > 0 {

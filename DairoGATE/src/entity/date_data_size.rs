@@ -4,7 +4,7 @@
 struct DateDataSizeDto {
 
 	//隧道id
-	channel_id: u64,
+	npc_tunnel_id: u64,
 
 	//年月日时分秒
 	date: u64,

@@ -341,8 +341,8 @@ fn secure_eq(a: &[u8], b: &[u8]) -> bool {
 /// 连接目标,失败时返回(日志结果,错误信息)
 async fn connect(conn: &Conn, target: &Target) -> Result<UpstreamStream, (i64, String)> {
     let config = &conn.shared.config;
-    if config.exit_client_id > 0 {
-        connect_by_client(config, target).await
+    if config.exit_npc_id > 0 {
+        connect_by_npc(config, target).await
     } else {
         connect_direct(config, target).await
     }
@@ -386,7 +386,7 @@ async fn connect_direct(config: &ProxyConfig, target: &Target) -> Result<Upstrea
 }
 
 /// 经过客户端连接目标(域名由客户端解析)
-async fn connect_by_client(config: &ProxyConfig, target: &Target) -> Result<UpstreamStream, (i64, String)> {
+async fn connect_by_npc(config: &ProxyConfig, target: &Target) -> Result<UpstreamStream, (i64, String)> {
     //客户端解析域名,这里只能检查直接填写IP的情况
     if config.deny_private {
         if let Ok(ip) = target.host.parse::<IpAddr>() {
@@ -399,13 +399,13 @@ async fn connect_by_client(config: &ProxyConfig, target: &Target) -> Result<Upst
     if addr.len() > MAX_TARGET_LEN {
         return Err((log::RESULT_CONNECT_FAILED, "目标地址太长".to_string()));
     }
-    let Some(TCPPool { tcp: mut client_tcp, keys, .. }) = tcp_pool::get_and_add_pool(config.exit_client_id).await else {
-        return Err((log::RESULT_CONNECT_FAILED, "出口客户端不在线，或者等待客户端连接超时".to_string()));
+    let Some(TCPPool { tcp: mut client_tcp, keys, .. }) = tcp_pool::get_and_add_pool(config.exit_npc_id).await else {
+        return Err((log::RESULT_CONNECT_FAILED, "出口穿透客户端不在线，或者等待穿透客户端连接超时".to_string()));
     };
     let mut s2c = keys.cipher.s2c;
     let header = tcp_bridge::connect_header(&mut s2c, &keys.mac_key, &addr);
     if let Err(e) = client_tcp.write_all(&header).await {
-        return Err((log::RESULT_CONNECT_FAILED, format!("和客户端通信失败:{}", e)));
+        return Err((log::RESULT_CONNECT_FAILED, format!("和穿透客户端通信失败:{}", e)));
     }
 
     //之后的数据继续使用发送头部的同一个加密器,密钥流位置与客户端保持一致

@@ -1,4 +1,4 @@
-use crate::dao::{channel_dao, client_dao, forward_dao, proxy_dao};
+use crate::dao::{npc_tunnel_dao, npc_dao, forward_dao, proxy_dao};
 use crate::extension::number::NumberExtension;
 use crate::nps::TCPBridging;
 use lib_np_common::time_util;
@@ -16,7 +16,7 @@ use validator::Validate;
 pub async fn list(value: String) -> Vec<BridgeList> {
     let now = time_util::current_millis();
     let nps_list = || async {
-        let client_id_name: HashMap<i64, String> = client_dao::select_all(&mut lib_db::get_context())
+        let npc_id_name: HashMap<i64, String> = npc_dao::select_all(&mut lib_db::get_context())
             .await
             .unwrap_or_default()
             .iter()
@@ -24,21 +24,21 @@ pub async fn list(value: String) -> Vec<BridgeList> {
             .collect();
 
         //隧道id对应的名称
-        let channel_id_name: HashMap<i64, String> = channel_dao::select_all(&mut lib_db::get_context())
+        let npc_tunnel_id_name: HashMap<i64, String> = npc_tunnel_dao::select_all(&mut lib_db::get_context())
             .await
             .unwrap_or_default()
             .iter()
             .map(|it| {
-                let client_name = client_id_name
-                    .get(&it.client_id)
+                let npc_name = npc_id_name
+                    .get(&it.npc_id)
                     .map(String::as_str)
                     .unwrap_or_default();
-                (it.id, format!("{}-{}", client_name, it.name))
+                (it.id, format!("{}-{}", npc_name, it.name))
             })
             .collect();
 
         // 内网穿透的桥接列表
-        let mut nps_bridges: Vec<(u64, TCPBridging)> = nps::CHANNEL_BRIDGING_MAP
+        let mut nps_bridges: Vec<(u64, TCPBridging)> = nps::NPC_TUNNEL_BRIDGING_MAP
             .iter()
             .map(|it| (it.key().clone(), it.value().clone()))
             .collect();
@@ -50,8 +50,8 @@ pub async fn list(value: String) -> Vec<BridgeList> {
             .iter()
             .map(|(tag, it)| BridgeList {
                 tag: *tag,
-                name: channel_id_name
-                    .get(&it.channel_id)
+                name: npc_tunnel_id_name
+                    .get(&it.npc_tunnel_id)
                     .map(String::to_string)
                     .unwrap_or_default(),
                 mode: mode_name(it.mode),
@@ -162,7 +162,7 @@ pub async fn list(value: String) -> Vec<BridgeList> {
 /// 强制中断
 #[PUT("/api/bridge/broken")]
 pub async fn broken(value: u64) {
-    if let Some(bridging) = nps::CHANNEL_BRIDGING_MAP.get(&value) {
+    if let Some(bridging) = nps::NPC_TUNNEL_BRIDGING_MAP.get(&value) {
         bridging.closer.notify_waiters();
     } else if let Some(bridging) = forward::FORWARD_BRIDGING_MAP.get(&value) {
         bridging.closer.notify_waiters();
@@ -194,7 +194,7 @@ pub mod model {
     // 客户端编辑信息
     #[derive(Debug, Default, Serialize)]
     #[serde(rename_all = "camelCase")]
-    pub struct ClientDetail {
+    pub struct NpcDetail {
         // id
         pub id: i64,
 
@@ -205,7 +205,7 @@ pub mod model {
         pub version: i64,
 
         // 客户端版本
-        pub client_version: Option<String>,
+        pub npc_version: Option<String>,
 
         // 连接认证秘钥
         pub key: String,
@@ -241,7 +241,7 @@ pub mod model {
     // 客户端编辑信息
     #[derive(Deserialize, Debug, Validate)]
     #[serde(rename_all = "camelCase")]
-    pub struct ClientEdit {
+    pub struct NpcEdit {
         // id
         pub id: i64,
 

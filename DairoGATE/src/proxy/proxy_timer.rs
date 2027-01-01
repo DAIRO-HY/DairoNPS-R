@@ -68,8 +68,8 @@ async fn collect_data(
         }
         insert_cache_list.push(TrafficStats {
             forward_id: 0,
-            client_id: 0,
-            channel_id: 0,
+            npc_id: 0,
+            npc_tunnel_id: 0,
             proxy_id: *proxy_id,
             date: now,
             in_len: (current_data_io.in_len - pre_len.in_len) as i64, //计算数据长度差

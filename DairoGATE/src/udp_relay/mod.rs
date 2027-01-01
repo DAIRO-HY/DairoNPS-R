@@ -30,9 +30,9 @@ pub const MODE_UDP: i64 = 2;
 /// UDP中转的上游
 pub enum RelayTarget {
     /// UDP隧道,数据通过客户端的连接组转发到内网目标
-    Channel {
-        channel_id: i64,
-        client_id: i64,
+    NpcTunnel {
+        npc_tunnel_id: i64,
+        npc_id: i64,
         target: String,
     },
 
@@ -200,7 +200,7 @@ impl UdpRelay {
                     return None;
                 }
             },
-            RelayTarget::Channel { .. } => None,
+            RelayTarget::NpcTunnel { .. } => None,
         };
         let session = Arc::new(Session {
             id: self.next_session_id.fetch_add(1, Ordering::Relaxed),
@@ -218,10 +218,10 @@ impl UdpRelay {
             }
             state.by_addr.insert(peer, session.clone());
             state.by_id.insert(session.id, session.clone());
-            if let RelayTarget::Channel { client_id, target, .. } = &self.target
+            if let RelayTarget::NpcTunnel { npc_id, target, .. } = &self.target
                 && state.group.is_none()
             {
-                state.group = Some(ConnGroup::open(self.clone(), *client_id, target.clone()));
+                state.group = Some(ConnGroup::open(self.clone(), *npc_id, target.clone()));
             }
         }
         self.add_bridging(&session);
@@ -328,12 +328,12 @@ impl UdpRelay {
     fn add_bridging(&self, session: &Session) {
         let now = time_util::current_millis();
         match &self.target {
-            RelayTarget::Channel { channel_id, .. } => {
-                nps::CHANNEL_BRIDGING_MAP.insert(
+            RelayTarget::NpcTunnel { npc_tunnel_id, .. } => {
+                nps::NPC_TUNNEL_BRIDGING_MAP.insert(
                     session.tag,
                     nps::TCPBridging {
                         ip: session.peer.to_string(),
-                        channel_id: *channel_id,
+                        npc_tunnel_id: *npc_tunnel_id,
                         mode: MODE_UDP,
                         data_len: session.data_len.clone(),
                         create_time: now,
@@ -361,8 +361,8 @@ impl UdpRelay {
 
     fn remove_bridging(&self, session: &Session) {
         match &self.target {
-            RelayTarget::Channel { .. } => {
-                nps::CHANNEL_BRIDGING_MAP.remove(&session.tag);
+            RelayTarget::NpcTunnel { .. } => {
+                nps::NPC_TUNNEL_BRIDGING_MAP.remove(&session.tag);
             }
             RelayTarget::Forward { .. } => {
                 forward::FORWARD_BRIDGING_MAP.remove(&session.tag);

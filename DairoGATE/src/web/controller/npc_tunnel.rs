@@ -1,6 +1,6 @@
-use crate::dao::channel_dao::Channel;
-use crate::dao::client_dao;
-use crate::dao::{channel_dao, traffic_stats_dao};
+use crate::dao::npc_tunnel_dao::NpcTunnel;
+use crate::dao::npc_dao;
+use crate::dao::{npc_tunnel_dao, traffic_stats_dao};
 use crate::extension::number::NumberExtension;
 use crate::nps::nps_proxy::{tcp_proxy, udp_proxy};
 use crate::web::biz_error::BizError;
@@ -11,25 +11,25 @@ use std::collections::HashMap;
 use validator::Validate;
 
 ///  隧道列表
-#[GET("/api/channel/list")]
-pub async fn list() -> Vec<model::ChannelList> {
+#[GET("/api/npc_tunnel/list")]
+pub async fn list() -> Vec<model::NpcTunnelList> {
     let mut ctx = lib_db::get_context();
-    let client_id_name_map = client_dao::select_all(&mut ctx)
+    let npc_id_name_map = npc_dao::select_all(&mut ctx)
         .await
         .unwrap_or_default()
         .into_iter()
         .rev()
         .map(|it| (it.id, it.name))
         .collect::<HashMap<_, _>>();
-    let list = channel_dao::select_all(&mut ctx)
+    let list = npc_tunnel_dao::select_all(&mut ctx)
         .await
         .unwrap_or_default()
         .into_iter()
-        .map(|it| model::ChannelList {
+        .map(|it| model::NpcTunnelList {
             id: it.id,
-            client_id: it.client_id,
-            client_name: client_id_name_map
-                .get(&it.client_id)
+            npc_id: it.npc_id,
+            npc_name: npc_id_name_map
+                .get(&it.npc_id)
                 .cloned()
                 .unwrap_or_else(|| "未知".to_string()),
             name: it.name,
@@ -46,138 +46,138 @@ pub async fn list() -> Vec<model::ChannelList> {
 }
 
 /// 隧道详情获取API
-#[GET("/api/channel/detail")]
-pub async fn detail(id: i64, client_id: i64) -> Result<model::ChannelDetail, BizError> {
+#[GET("/api/npc_tunnel/detail")]
+pub async fn detail(id: i64, npc_id: i64) -> Result<model::NpcTunnelDetail, BizError> {
     let mut ctx = lib_db::get_context();
     let detail = if id > 0 {
-        let Ok(channel) = channel_dao::select_one(&mut ctx, id).await else {
+        let Ok(npc_tunnel) = npc_tunnel_dao::select_one(&mut ctx, id).await else {
             return Err(biz_error!("未找到隧道信息"));
         };
 
-        let client = client_dao::select_one(&mut ctx, channel.client_id)
+        let npc = npc_dao::select_one(&mut ctx, npc_tunnel.npc_id)
             .await
             .unwrap_or_default();
-        model::ChannelDetail {
-            id: channel.id,
-            client_id: channel.client_id,
-            client_name: client.name,
-            name: channel.name,
-            mode: channel.mode,
-            server_port: channel.server_port,
-            target_port: channel.target_port,
-            remark: channel.remark,
-            created_at: channel.created_at.date_format(),
-            is_enabled: if channel.is_enabled {
+        model::NpcTunnelDetail {
+            id: npc_tunnel.id,
+            npc_id: npc_tunnel.npc_id,
+            npc_name: npc.name,
+            name: npc_tunnel.name,
+            mode: npc_tunnel.mode,
+            server_port: npc_tunnel.server_port,
+            target_port: npc_tunnel.target_port,
+            remark: npc_tunnel.remark,
+            created_at: npc_tunnel.created_at.date_format(),
+            is_enabled: if npc_tunnel.is_enabled {
                 "开启"
             } else {
                 "关闭"
             }
             .to_string(),
-            in_len: channel.in_len.data_size(),
-            out_len: channel.out_len.data_size(),
-            version: channel.version,
+            in_len: npc_tunnel.in_len.data_size(),
+            out_len: npc_tunnel.out_len.data_size(),
+            version: npc_tunnel.version,
         }
     } else {
-        let client = client_dao::select_one(&mut ctx, client_id)
+        let npc = npc_dao::select_one(&mut ctx, npc_id)
             .await
             .unwrap_or_default();
-        model::ChannelDetail {
-            client_id,
-            client_name: client.name,
+        model::NpcTunnelDetail {
+            npc_id,
+            npc_name: npc.name,
             mode: 1,
-            ..model::ChannelDetail::default()
+            ..model::NpcTunnelDetail::default()
         }
     };
     Ok(detail)
 }
 
 /// 获取客户端名称,客户端不存在时返回空字符串
-async fn select_client_name(ctx: &mut sqlx_context::DbContext, client_id: i64) -> String {
-    client_dao::select_one(ctx, client_id)
+async fn select_npc_name(ctx: &mut sqlx_context::DbContext, npc_id: i64) -> String {
+    npc_dao::select_one(ctx, npc_id)
         .await
         .map(|it| it.name)
         .unwrap_or_default()
 }
 
 // Edit 提交表单API
-#[POST("/api/channel/edit")]
-pub async fn edit(form: form::ChannelEdit) -> Result<(), BizError> {
+#[POST("/api/npc_tunnel/edit")]
+pub async fn edit(form: form::NpcTunnelEdit) -> Result<(), BizError> {
     if let Err(e) = form.validate() {
         //验证表单数据是否合法
         return Err(BizError::fields(e));
     }
     let mut ctx = lib_db::get_context();
-    let mut channel = if form.id == 0 {
-        Channel {
+    let mut npc_tunnel = if form.id == 0 {
+        NpcTunnel {
             is_enabled: true,
             ..Default::default()
         }
     } else {
-        if let Ok(it) = channel_dao::select_one(&mut ctx, form.id).await {
+        if let Ok(it) = npc_tunnel_dao::select_one(&mut ctx, form.id).await {
             it
         } else {
             return Err(biz_error!("未找到隧道信息"));
         }
     };
 
-    channel.id = form.id;
-    channel.client_id = form.client_id;
-    channel.name = form.name;
-    channel.mode = form.mode;
-    channel.server_port = form::parse_port(&form.server_port, "serverPort")?;
-    channel.target_port = form.target_port;
-    channel.remark = form.remark;
-    channel.version = form.version;
+    npc_tunnel.id = form.id;
+    npc_tunnel.npc_id = form.npc_id;
+    npc_tunnel.name = form.name;
+    npc_tunnel.mode = form.mode;
+    npc_tunnel.server_port = form::parse_port(&form.server_port, "serverPort")?;
+    npc_tunnel.target_port = form.target_port;
+    npc_tunnel.remark = form.remark;
+    npc_tunnel.version = form.version;
 
     //检查端口是否已被占用
-    if channel.mode != 1 && channel.mode != 2 {
+    if npc_tunnel.mode != 1 && npc_tunnel.mode != 2 {
         return Err(biz_error!("不支持的隧道模式"));
     }
-    port_check::check_port(&mut ctx, channel.mode, channel.server_port, channel.id, 0).await?;
+    port_check::check_port(&mut ctx, npc_tunnel.mode, npc_tunnel.server_port, npc_tunnel.id, 0).await?;
 
     let mut err = None;
     if form.id == 0 {
-        match channel_dao::insert(&mut ctx, &channel).await {
+        match npc_tunnel_dao::insert(&mut ctx, &npc_tunnel).await {
             Err(e) => err = Some(e),
-            Ok(id) => channel.id = id,
+            Ok(id) => npc_tunnel.id = id,
         }
     } else {
-        err = channel_dao::update(&mut ctx, &channel).await.err();
+        err = npc_tunnel_dao::update(&mut ctx, &npc_tunnel).await.err();
     }
     if let Some(e) = err {
         return Err(biz_error!(e.to_string()));
     }
 
     //先关闭正在运行的监听,否则隧道从TCP改成UDP(或者反过来)时,原来的监听会一直存在
-    tcp_proxy::shutdown_by_channel(channel.id).await;
-    if channel.is_enabled
-        && nps::CLIENT_LIVE_MAP
+    tcp_proxy::shutdown_by_npc_tunnel(npc_tunnel.id).await;
+    if npc_tunnel.is_enabled
+        && nps::NPC_LIVE_MAP
             .lock()
             .await
-            .contains_key(&channel.client_id)
+            .contains_key(&npc_tunnel.npc_id)
     {
         //当前隧道有效并且当前客户端在线，则开启隧道监听
-        ready_channel(channel);
+        ready_npc_tunnel(npc_tunnel);
     }
     Ok(())
 }
 
 /// 通过id删除一个隧道
-#[DELETE("/api/channel/delete")]
+#[DELETE("/api/npc_tunnel/delete")]
 pub async fn delete(id: i64) -> Result<(), BizError> {
     //关闭隧道监听(先关监听,统计任务就不会再产生这个隧道的新数据)
-    tcp_proxy::shutdown_by_channel(id).await;
+    tcp_proxy::shutdown_by_npc_tunnel(id).await;
 
     //移除还没写入数据库的流量统计缓存,否则删除后还会写入孤儿数据
     nps::nps_timer::INSERT_CACHE_LIST
         .lock()
         .await
-        .retain(|it| it.channel_id != id);
+        .retain(|it| it.npc_tunnel_id != id);
     let mut ctx = lib_db::get_context();
     ctx.begin().await.unwrap();
     let rs = async {
-        channel_dao::delete(&mut ctx, id).await?;
-        traffic_stats_dao::delete_by_channel_id(&mut ctx, id).await
+        npc_tunnel_dao::delete(&mut ctx, id).await?;
+        traffic_stats_dao::delete_by_npc_tunnel_id(&mut ctx, id).await
     }
     .await;
     if let Err(e) = rs {
@@ -191,38 +191,38 @@ pub async fn delete(id: i64) -> Result<(), BizError> {
 }
 
 /// 修改可用状态
-#[PUT("/api/channel/toggle_enable")]
+#[PUT("/api/npc_tunnel/toggle_enable")]
 pub async fn toggle_enable(id: i64) {
     let mut ctx = lib_db::get_context();
-    let mut channel = channel_dao::select_one(&mut ctx, id).await.unwrap();
-    channel_dao::toggle_enable(&mut ctx, id, !channel.is_enabled)
+    let mut npc_tunnel = npc_tunnel_dao::select_one(&mut ctx, id).await.unwrap();
+    npc_tunnel_dao::toggle_enable(&mut ctx, id, !npc_tunnel.is_enabled)
         .await
         .unwrap();
-    if channel.is_enabled {
+    if npc_tunnel.is_enabled {
         //关闭代理监听
-        tcp_proxy::shutdown_by_channel(id).await;
+        tcp_proxy::shutdown_by_npc_tunnel(id).await;
     } else {
-        if nps::CLIENT_LIVE_MAP
+        if nps::NPC_LIVE_MAP
             .lock()
             .await
-            .contains_key(&channel.client_id)
+            .contains_key(&npc_tunnel.npc_id)
         {
-            channel.is_enabled = true;
+            npc_tunnel.is_enabled = true;
 
             //如果当前客户端在线
-            ready_channel(channel);
+            ready_npc_tunnel(npc_tunnel);
         }
     };
 }
 
 /// 按隧道模式开启隧道监听
-fn ready_channel(channel: Channel) {
-    match channel.mode {
+fn ready_npc_tunnel(npc_tunnel: NpcTunnel) {
+    match npc_tunnel.mode {
         //TCP隧道
-        1 => tcp_proxy::ready_channel(channel),
+        1 => tcp_proxy::ready_npc_tunnel(npc_tunnel),
 
         //UDP隧道
-        2 => udp_proxy::ready_channel(channel),
+        2 => udp_proxy::ready_npc_tunnel(npc_tunnel),
         _ => {}
     }
 }
@@ -233,10 +233,10 @@ pub mod model {
 
     #[derive(Debug, Serialize)]
     #[serde(rename_all = "camelCase")]
-    pub struct ChannelList {
+    pub struct NpcTunnelList {
         pub id: i64,
-        pub client_id: i64,
-        pub client_name: String,
+        pub npc_id: i64,
+        pub npc_name: String,
         pub name: String,
         pub mode: i64,
         pub server_port: Option<i64>,
@@ -249,10 +249,10 @@ pub mod model {
 
     #[derive(Debug, Serialize, Default)]
     #[serde(rename_all = "camelCase")]
-    pub struct ChannelDetail {
+    pub struct NpcTunnelDetail {
         pub id: i64,
-        pub client_id: i64,
-        pub client_name: String,
+        pub npc_id: i64,
+        pub npc_name: String,
         pub name: String,
         pub mode: i64,
         pub server_port: Option<i64>,

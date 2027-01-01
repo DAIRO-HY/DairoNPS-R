@@ -34,14 +34,14 @@
     let dataSizeChart = null
 
     /**
-     * 数据流量统计报表目标客户端ID
+     * 数据流量统计报表目标穿透客户端ID
      */
-    let dataSizeChartClientId = 0
+    let dataSizeChartNpcId = 0
 
     /**
      * 数据流量统计报表目标隧道ID
      */
-    let dataSizeChartChannelId = 0
+    let dataSizeChartNpcTunnelId = 0
 
     /**
      * 数据流量统计报表目标端口转发ID
@@ -51,13 +51,13 @@
 
     /**
      * 显示数据流量统计报表
-     * @param clientId 客户端ID
-     * @param channelId 隧道ID
+     * @param npcId 穿透客户端ID
+     * @param npcTunnelId 隧道ID
      * @param forwardId 端口转发ID
      */
-    function showDataLenChart(clientId = 0, channelId = 0, forwardId = 0, proxyId = 0) {
-        dataSizeChartClientId = clientId
-        dataSizeChartChannelId = channelId
+    function showDataLenChart(npcId = 0, npcTunnelId = 0, forwardId = 0, proxyId = 0) {
+        dataSizeChartNpcId = npcId
+        dataSizeChartNpcTunnelId = npcTunnelId
         dataSizeChartForwardId = forwardId
         dataSizeChartProxyId = proxyId
         onDataSizeChartDateRangeClick("1m")
@@ -152,8 +152,8 @@
     function getDataSizeLog(start, end) {
         $.ajaxByData("/api/chart/data_len")
             .addAll({
-                clientId: dataSizeChartClientId,
-                channelId: dataSizeChartChannelId,
+                npcId: dataSizeChartNpcId,
+                npcTunnelId: dataSizeChartNpcTunnelId,
                 forwardId: dataSizeChartForwardId,
                 proxyId: dataSizeChartProxyId,
                 startTime: start,

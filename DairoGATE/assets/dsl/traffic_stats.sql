@@ -1,14 +1,14 @@
 -- 删除客户端的流量统计
--- @name delete_by_client_id
--- @param client_id:i64
-delete from traffic_stats where client_id = :client_id;
+-- @name delete_by_npc_id
+-- @param npc_id:i64
+delete from traffic_stats where npc_id = :npc_id;
 
 -- ------------------------------
 
 -- 删除隧道的流量统计
--- @name delete_by_channel_id
--- @param channel_id:i64
-delete from traffic_stats where channel_id = :channel_id;
+-- @name delete_by_npc_tunnel_id
+-- @param npc_tunnel_id:i64
+delete from traffic_stats where npc_tunnel_id = :npc_tunnel_id;
 
 -- ------------------------------
 
@@ -29,22 +29,22 @@ select date, in_len, out_len from traffic_stats where date between :start_date a
 -- ------------------------------
 
 -- 查询客户端时间段内的入出网流量
--- @name select_io_len_by_client
--- @param client_id:i64
+-- @name select_io_len_by_npc
+-- @param npc_id:i64
 -- @param start_date:i64
 -- @param end_date:i64
 -- @return List<DateLen>
-select date, in_len, out_len from traffic_stats where client_id = :client_id and date between :start_date and :end_date;
+select date, in_len, out_len from traffic_stats where npc_id = :npc_id and date between :start_date and :end_date;
 
 -- ------------------------------
 
 -- 查询隧道时间段内的入出网流量
--- @name select_io_len_by_channel
--- @param channel_id:i64
+-- @name select_io_len_by_npc_tunnel
+-- @param npc_tunnel_id:i64
 -- @param start_date:i64
 -- @param end_date:i64
 -- @return List<DateLen>
-select date, in_len, out_len from traffic_stats where channel_id = :channel_id and date between :start_date and :end_date;
+select date, in_len, out_len from traffic_stats where npc_tunnel_id = :npc_tunnel_id and date between :start_date and :end_date;
 
 -- ------------------------------
 
